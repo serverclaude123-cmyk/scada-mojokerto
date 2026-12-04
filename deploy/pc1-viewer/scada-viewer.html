@@ -12,6 +12,10 @@
   otomatis dan spanduk hilang.
 
   Alamat server lewat query string: scada-viewer.html?url=http://100.122.186.109:1881
+
+  Pindah alamat otomatis: kalau server OFFLINE di alamat sekarang (mis. PC#1 pindah Wi-Fi),
+  alamat lain (LAN 192.168.1.10 / Tailscale 100.122.186.109) dicoba tiap cek dan yang menjawab
+  langsung dipakai -- jendela tidak perlu ditutup/dibuka ulang.
 -->
 <html lang="id">
 <head>
@@ -56,19 +60,50 @@
   // gangguan singkat dipulihkan sendiri oleh koneksi socket FUXA.
   var INTERVAL = 5000, TIMEOUT = 8000, FAIL_LIMIT = 3, RELOAD_AFTER_MS = 30000;
   var fails = 0, down = false, lastOk = null, downSince = null;
+  // Pindah alamat otomatis (4 Des 2026): PC#1 bisa pindah jaringan (LAN ruang pompa <-> Wi-Fi lain).
+  // Saat server OFFLINE di alamat sekarang, alamat lain dicoba tiap cek; yang menjawab langsung dipakai.
+  var ADDRS = ['http://192.168.1.10:1881', 'http://100.122.186.109:1881'];   // LAN, Tailscale
+  var viaParam = !!new URLSearchParams(location.search).get('url');
+  var switching = false;
   fx.src = url + '/';
 
   function hhmmss(d) { return d.toLocaleTimeString('id-ID', { hour12: false }); }
 
-  function ping() {
+  function ping(base) {
+    base = base || url;
     var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, TIMEOUT);
     // no-cors: jawaban "opaque" tetap berarti server hidup; gagal jaringan -> reject
-    return fetch(url + '/api/version?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
+    return fetch(base + '/api/version?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
       .then(function () { clearTimeout(t); return true; }, function () { clearTimeout(t); return false; });
+  }
+
+  // coba alamat lain; kalau ada yang hidup -> pindah ke sana
+  function tryOthers() {
+    var others = ADDRS.filter(function (a) { return a !== url; });
+    return Promise.all(others.map(function (a) { return ping(a); })).then(function (res) {
+      var i = res.indexOf(true);
+      if (i < 0 || switching) return false;
+      var alt = others[i];
+      switching = true;
+      st.textContent = 'pindah ke ' + alt;
+      if (!viaParam && /^https?:$/.test(location.protocol)) {
+        // halaman ini disajikan FUXA: muat pembungkus dari server di alamat baru
+        location.replace(alt + location.pathname);
+      } else {
+        url = alt; fails = 0; down = false; switching = false;
+        document.body.classList.remove('down');
+        fx.src = url + '/?r=' + Date.now();
+      }
+      return true;
+    });
   }
 
   function tick() {
     ping().then(function (ok) {
+      if (!ok && down) return tryOthers().then(function (sw) { return sw ? 'switched' : ok; });
+      return ok;
+    }).then(function (ok) {
+      if (ok === 'switched') return;
       if (ok) {
         lastOk = new Date();
         fails = 0;

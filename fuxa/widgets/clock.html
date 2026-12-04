@@ -1,0 +1,35 @@
+<!doctype html>
+<!--
+  clock.html -- jam + tanggal besar untuk view FUXA SPAM Mojolagres (panel tengah atas, lewat iframe).
+  Disajikan FUXA: C:\ProgramData\fuxa\_widgets\clock.html -> /_widgets/clock.html
+  Waktu = jam komputer yang MENAMPILKAN layar (PC#1 / PC#2), bukan jam PLC.
+-->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Jam</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #f4f7fa; overflow: hidden; font-family: "Segoe UI", Arial, sans-serif; color: #16324a; }
+  #w { height: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; box-sizing: border-box; }
+  #t { font-size: 40px; font-weight: 700; letter-spacing: 1px; font-variant-numeric: tabular-nums; line-height: 1; }
+  #d { text-align: right; line-height: 1.25; }
+  #day { font-size: 15px; font-weight: 600; color: #33475b; }
+  #date { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="w"><div id="t">--:--:--</div><div id="d"><div id="day">&nbsp;</div><div id="date">&nbsp;</div></div></div>
+<script>
+  var HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  function pad(x) { return (x < 10 ? '0' : '') + x; }
+  function tick() {
+    var n = new Date();
+    document.getElementById('t').textContent = pad(n.getHours()) + ':' + pad(n.getMinutes()) + ':' + pad(n.getSeconds());
+    document.getElementById('day').textContent = HARI[n.getDay()];
+    document.getElementById('date').textContent = pad(n.getDate()) + '/' + pad(n.getMonth() + 1) + '/' + n.getFullYear();
+    setTimeout(tick, 1000 - n.getMilliseconds() + 5);
+  }
+  tick();
+</script>
+</body>
+</html>

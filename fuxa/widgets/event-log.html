@@ -1,0 +1,132 @@
+<!doctype html>
+<!--
+  event-log.html -- EVENT LOG untuk view FUXA SCADA Mojokerto (panel kiri atas, lewat iframe).
+  Disajikan FUXA: C:\ProgramData\fuxa\_widgets\event-log.html -> /_widgets/event-log.html
+
+  Sumber data: historian FUXA (/api/daq), tag yang DAQ-nya aktif (lihat make_project_plc.js).
+  Event yang ditampilkan (BUKAN alarm komunikasi):
+    - Pompa n RUN / STOP          (vsdN_running)
+    - Pompa n TRIP / fault reset  (vsdN_fault)
+    - Pompa n drive REMOTE/LOCAL  (vsdN_remote, bit REM status word drive)
+    - Pompa n setpoint a -> b Hz  (vsdN_setpoint)
+    - Mode panel REMOTE / LOCAL   (mode_remote)
+    - E-STOP aktif / dilepas      (mode_estop_ok)
+  Penyaring:
+    - perubahan harus bertahan >= DEBOUNCE_MS (kedip singkat diabaikan);
+    - perubahan RUN/FAULT/REM sebuah pompa dibatalkan kalau komunikasi pompa itu putus
+      (vsdN_comm_ok = 0): saat RS485 putus PLC membaca status word 0 sehingga RUN palsu jadi 0.
+      Kalau sesudah komunikasi pulih nilainya memang berubah, event tetap muncul (sampel DAQ berikutnya).
+-->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Event log</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; color: #16324a; }
+  #wrap { height: 100%; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { position: sticky; top: 0; background: #e9eef3; color: #33475b; font-weight: 600; text-align: left; padding: 3px 6px; font-size: 11px; }
+  td { padding: 2px 6px; border-bottom: 1px solid #eef2f5; white-space: nowrap; }
+  td.t { color: #5a6b78; width: 92px; font-variant-numeric: tabular-nums; }
+  td.e { overflow: hidden; text-overflow: ellipsis; max-width: 1px; width: 100%; }
+  .run { color: #2e8b3e; } .stop { color: #33475b; } .fault { color: #c23a36; font-weight: 600; }
+  .ok { color: #2e8b3e; } .mode { color: #1f86ad; } .sp { color: #16324a; } .warn { color: #b8811d; font-weight: 600; }
+  #msg { padding: 8px; color: #8a9aa8; }
+</style>
+</head>
+<body>
+<div id="wrap"><table><thead><tr><th>Waktu</th><th>Event</th></tr></thead><tbody id="tb"></tbody></table><div id="msg">memuat&hellip;</div></div>
+<script>
+  var HOURS = 24, POLL_MS = 10000, DEBOUNCE_MS = 8000, MAX_ROWS = 300;
+  var PUMPS = [1, 2, 3, 4, 5];
+  var SIDS = ['mode_remote', 'mode_estop_ok'];
+  PUMPS.forEach(function (n) { ['running', 'fault', 'remote', 'setpoint', 'comm_ok'].forEach(function (k) { SIDS.push('vsd' + n + '_' + k); }); });
+
+  var st = {};          // per tag: { stable, cand: {v, dt} | null, last }
+  var comm = {};        // per pompa: { ok, downDt }
+  var events = [];      // { dt, text, cls }
+  var lastTo = null;
+  var lastDt = {};      // per tag: dt terakhir yang sudah diproses
+
+  function pad(x) { return (x < 10 ? '0' : '') + x; }
+  function fmt(dt) { var d = new Date(dt); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+  function num(v) { var f = parseFloat(v); return isNaN(f) ? v : f; }
+  function hz(v) { var f = parseFloat(v); return isNaN(f) ? v : f.toFixed(1); }
+
+  function describe(sid, from, to) {
+    var m = /^vsd(\d)_(\w+)$/.exec(sid), on = Number(to) === 1;
+    if (sid === 'mode_remote') return on ? ['Mode panel REMOTE (SCADA)', 'mode'] : ['Mode panel LOCAL (tombol panel)', 'mode'];
+    if (sid === 'mode_estop_ok') return on ? ['E-STOP dilepas (aman)', 'ok'] : ['E-STOP AKTIF', 'fault'];
+    if (!m) return null;
+    var p = 'Pompa ' + m[1] + ' ';
+    switch (m[2]) {
+      case 'running': return on ? [p + 'RUN', 'run'] : [p + 'STOP', 'stop'];
+      case 'fault': return on ? [p + 'TRIP / FAULT', 'fault'] : [p + 'fault reset', 'ok'];
+      case 'remote': return on ? [p + 'drive REMOTE', 'mode'] : [p + 'drive LOCAL (keypad)', 'warn'];
+      case 'setpoint': return [p + 'setpoint ' + hz(from) + ' \u2192 ' + hz(to) + ' Hz', 'sp'];
+    }
+    return null;
+  }
+
+  function pumpOf(sid) { var m = /^vsd(\d)_(running|fault|remote)$/.exec(sid); return m ? m[1] : null; }
+
+  function confirm(sid, s, now) {
+    if (!s.cand || now - s.cand.dt < DEBOUNCE_MS) return;
+    var p = pumpOf(sid);
+    if (p && comm[p] && (!comm[p].ok || comm[p].downDt >= s.cand.dt - 6000)) { s.cand = null; return; }
+    var d = describe(sid, s.stable, s.cand.v);
+    if (d) events.push({ dt: s.cand.dt, text: d[0], cls: d[1] });
+    s.stable = s.cand.v; s.cand = null;
+  }
+
+  function feed(sid, dt, v) {
+    var m = /^vsd(\d)_comm_ok$/.exec(sid);
+    if (m) {                       // komunikasi: tidak ditampilkan, hanya untuk menyaring
+      var c = comm[m[1]] || (comm[m[1]] = { ok: true, downDt: 0 });
+      c.ok = Number(v) === 1; if (!c.ok) c.downDt = dt;
+      if (!c.ok) Object.keys(st).forEach(function (k) { if (pumpOf(k) === m[1]) st[k].cand = null; });
+      return;
+    }
+    v = num(v);
+    var s = st[sid];
+    if (!s) { st[sid] = { stable: v, cand: null }; return; }      // nilai awal jendela: bukan event
+    if (v === s.stable) { s.cand = null; return; }
+    if (!s.cand || s.cand.v !== v) s.cand = { v: v, dt: dt };
+  }
+
+  function process(series, now) {
+    var pts = [];
+    series.forEach(function (arr, i) { (arr || []).forEach(function (p) { if (p && p.dt != null) pts.push({ sid: SIDS[i], dt: Number(p.dt), v: p.value }); }); });
+    pts.sort(function (a, b) { return a.dt - b.dt; });
+    pts.forEach(function (p) {
+      if (lastDt[p.sid] != null && p.dt <= lastDt[p.sid]) return;   // sudah diproses (jendela tumpang-tindih)
+      Object.keys(st).forEach(function (k) { confirm(k, st[k], p.dt); });
+      feed(p.sid, p.dt, p.v);
+      lastDt[p.sid] = p.dt;
+    });
+    Object.keys(st).forEach(function (k) { confirm(k, st[k], now); });
+  }
+
+  function render() {
+    events.sort(function (a, b) { return b.dt - a.dt; });
+    if (events.length > MAX_ROWS) events.length = MAX_ROWS;
+    var h = '';
+    events.forEach(function (e) { h += '<tr><td class="t">' + fmt(e.dt) + '</td><td class="e ' + e.cls + '" title="' + e.text + '">' + e.text + '</td></tr>'; });
+    document.getElementById('tb').innerHTML = h;
+    document.getElementById('msg').textContent = events.length ? '' : 'Belum ada event dalam ' + HOURS + ' jam terakhir.';
+  }
+
+  function poll() {
+    var now = Date.now();
+    var from = lastTo == null ? now - HOURS * 3600000 : lastTo - 90000;
+    var q = encodeURIComponent(JSON.stringify({ sids: SIDS, from: from, to: now }));
+    fetch('/api/daq?query=' + q, { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (series) { process(series, now); lastTo = now; render(); })
+      .catch(function (e) { if (!events.length) document.getElementById('msg').textContent = 'Data historian tidak terbaca (' + e.message + ')'; })
+      .then(function () { setTimeout(poll, POLL_MS); });
+  }
+  poll();
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>Mockup SCADA gelap</title>
+<style>
+body{margin:0;background:#081319;font-family:Segoe UI,Arial,sans-serif;color:#cfe3ec}
+.hmi{width:1280px;padding:18px;box-sizing:border-box}
+.pn{border:1px solid #1f4a5a;border-radius:10px;padding:12px;background:#0f2530}
+.bdg{display:inline-block;border-radius:4px;padding:2px 8px;font-size:13px;font-weight:600}
+.hz{font-size:34px;font-weight:600;color:#e8f6fb}
+.sm{font-size:14px;color:#8fb3c1}
+.btn{flex:1;text-align:center;border-radius:5px;padding:7px 0;font-size:15px;font-weight:600}
+.inp{display:inline-block;width:64px;background:#e8f1f4;color:#0b1a22;border-radius:4px;padding:2px 6px;text-align:right;font-size:15px}
+.hd{display:flex;justify-content:space-between;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.note{font-size:13px;color:#5f7d89;margin-top:10px}
+</style></head><body><div class="hmi">
+<div style="display:grid;grid-template-columns:1.6fr 1fr;gap:12px;margin-bottom:12px">
+ <div class="pn" style="color:#f2b84b;font-size:15px;line-height:1.8">
+  <div>&#9888; 03/12 13:38 &nbsp;VSD5 trip / fault</div>
+  <div>&#9888; 03/12 10:15 &nbsp;VSD1 komunikasi putus</div>
+  <div>&#9888; 02/12 19:18 &nbsp;Flow: pipa kosong</div>
+ </div>
+ <div class="pn" style="font-size:16px;line-height:1.9">
+  <div><span style="color:#3ecf6e">&#9679;</span> PLC M221 tersambung</div>
+  <div><span style="color:#3ecf6e">&#9679;</span> Mode panel &nbsp;<span class="bdg" style="background:#1d5d3a;color:#c9f3d9">REMOTE</span></div>
+  <div><span style="color:#3ecf6e">&#9679;</span> E-stop aman</div>
+ </div>
+</div>
+<div class="grid">
+ <div class="pn"><div class="hd"><b>VSD1</b><span class="sm">ACS550 · ID 1</span></div><svg viewBox='0 0 90 70' width='96' height='75' style='float:right;margin:-4px 0 0 6px'><line x1='0' y1='44' x2='14' y2='44' stroke='#6f93a2' stroke-width='5'/><rect x='38' y='4' width='34' height='9' fill='#6f93a2'/><circle cx='40' cy='40' r='26' fill='#0b1a22' stroke='#3ecf6e' stroke-width='4'/><path d='M40 14 L72 14 L72 4' fill='none' stroke='#3ecf6e' stroke-width='4'/><g stroke='#3ecf6e' stroke-width='3' stroke-linecap='round'><line x1='40' y1='40' x2='40' y2='24'/><line x1='40' y1='40' x2='54' y2='48'/><line x1='40' y1='40' x2='26' y2='48'/></g><circle cx='40' cy='40' r='5' fill='#3ecf6e'/><rect x='22' y='64' width='36' height='5' fill='#6f93a2'/></svg>
+  <div style="margin:8px 0"><span class="bdg" style="background:#1d5d3a;color:#c9f3d9">REMOTE</span> <span class="bdg" style="background:#2e7d32;color:#dff5e1">RUNNING</span></div>
+  <div class="hz">41.3 <span class="sm">Hz</span></div><div class="sm">18.2 A &nbsp;·&nbsp; DC 527 V</div>
+  <div class="sm" style="margin:10px 0">Setpoint &nbsp;<span class="inp">41.0</span> Hz</div>
+  <div style="display:flex;gap:8px"><span class="btn" style="background:#2e7d32;color:#fff">START</span><span class="btn" style="background:#a32d2d;color:#fff">STOP</span></div></div>
+ <div class="pn"><div class="hd"><b>VSD2</b><span class="sm">ACS550 · ID 2</span></div><svg viewBox='0 0 90 70' width='96' height='75' style='float:right;margin:-4px 0 0 6px'><line x1='0' y1='44' x2='14' y2='44' stroke='#6f93a2' stroke-width='5'/><rect x='38' y='4' width='34' height='9' fill='#6f93a2'/><circle cx='40' cy='40' r='26' fill='#0b1a22' stroke='#8fb3c1' stroke-width='4'/><path d='M40 14 L72 14 L72 4' fill='none' stroke='#8fb3c1' stroke-width='4'/><g stroke='#8fb3c1' stroke-width='3' stroke-linecap='round'><line x1='40' y1='40' x2='40' y2='24'/><line x1='40' y1='40' x2='54' y2='48'/><line x1='40' y1='40' x2='26' y2='48'/></g><circle cx='40' cy='40' r='5' fill='#8fb3c1'/><rect x='22' y='64' width='36' height='5' fill='#6f93a2'/></svg>
+  <div style="margin:8px 0"><span class="bdg" style="background:#1d5d3a;color:#c9f3d9">REMOTE</span> <span class="bdg" style="background:#1c4f8a;color:#d4e7fb">READY</span></div>
+  <div class="hz">0.0 <span class="sm">Hz</span></div><div class="sm">0.0 A &nbsp;·&nbsp; DC 525 V</div>
+  <div class="sm" style="margin:10px 0">Setpoint &nbsp;<span class="inp">40.0</span> Hz</div>
+  <div style="display:flex;gap:8px"><span class="btn" style="background:#2e7d32;color:#fff">START</span><span class="btn" style="background:#a32d2d;color:#fff">STOP</span></div></div>
+ <div class="pn"><div class="hd"><b>VSD3</b><span class="sm">ACS580 · ID 3</span></div><svg viewBox='0 0 90 70' width='96' height='75' style='float:right;margin:-4px 0 0 6px'><line x1='0' y1='44' x2='14' y2='44' stroke='#6f93a2' stroke-width='5'/><rect x='38' y='4' width='34' height='9' fill='#6f93a2'/><circle cx='40' cy='40' r='26' fill='#0b1a22' stroke='#33505c' stroke-width='4'/><path d='M40 14 L72 14 L72 4' fill='none' stroke='#33505c' stroke-width='4'/><g stroke='#33505c' stroke-width='3' stroke-linecap='round'><line x1='40' y1='40' x2='40' y2='24'/><line x1='40' y1='40' x2='54' y2='48'/><line x1='40' y1='40' x2='26' y2='48'/></g><circle cx='40' cy='40' r='5' fill='#33505c'/><rect x='22' y='64' width='36' height='5' fill='#6f93a2'/></svg>
+  <div style="margin:8px 0"><span class="bdg" style="background:#37474f;color:#cfd8dc">BELUM TERPASANG</span></div>
+  <div class="hz" style="color:#5f7d89">--</div><div class="sm">&nbsp;</div></div>
+ <div class="pn"><div class="hd"><b>VSD4</b><span class="sm">ACS550 · ID 5</span></div><svg viewBox='0 0 90 70' width='96' height='75' style='float:right;margin:-4px 0 0 6px'><line x1='0' y1='44' x2='14' y2='44' stroke='#6f93a2' stroke-width='5'/><rect x='38' y='4' width='34' height='9' fill='#6f93a2'/><circle cx='40' cy='40' r='26' fill='#0b1a22' stroke='#8fb3c1' stroke-width='4'/><path d='M40 14 L72 14 L72 4' fill='none' stroke='#8fb3c1' stroke-width='4'/><g stroke='#8fb3c1' stroke-width='3' stroke-linecap='round'><line x1='40' y1='40' x2='40' y2='24'/><line x1='40' y1='40' x2='54' y2='48'/><line x1='40' y1='40' x2='26' y2='48'/></g><circle cx='40' cy='40' r='5' fill='#8fb3c1'/><rect x='22' y='64' width='36' height='5' fill='#6f93a2'/></svg>
+  <div style="margin:8px 0"><span class="bdg" style="background:#6b4e12;color:#ffe2a8">LOCAL</span> <span class="bdg" style="background:#1c4f8a;color:#d4e7fb">READY</span></div>
+  <div class="hz">0.0 <span class="sm">Hz</span></div><div class="sm">0.0 A &nbsp;·&nbsp; DC 550 V</div>
+  <div class="sm" style="margin:10px 0">Setpoint &nbsp;<span class="inp">35.0</span> Hz</div>
+  <div style="display:flex;gap:8px"><span class="btn" style="background:#2e4a3a;color:#7f9c8a">START</span><span class="btn" style="background:#4a2e2e;color:#9c7f7f">STOP</span></div></div>
+ <div class="pn"><div class="hd"><b>VSD5</b><span class="sm">ACS580 · ID 6</span></div><svg viewBox='0 0 90 70' width='96' height='75' style='float:right;margin:-4px 0 0 6px'><line x1='0' y1='44' x2='14' y2='44' stroke='#6f93a2' stroke-width='5'/><rect x='38' y='4' width='34' height='9' fill='#6f93a2'/><circle cx='40' cy='40' r='26' fill='#0b1a22' stroke='#e24b4a' stroke-width='4'/><path d='M40 14 L72 14 L72 4' fill='none' stroke='#e24b4a' stroke-width='4'/><g stroke='#e24b4a' stroke-width='3' stroke-linecap='round'><line x1='40' y1='40' x2='40' y2='24'/><line x1='40' y1='40' x2='54' y2='48'/><line x1='40' y1='40' x2='26' y2='48'/></g><circle cx='40' cy='40' r='5' fill='#e24b4a'/><rect x='22' y='64' width='36' height='5' fill='#6f93a2'/></svg>
+  <div style="margin:8px 0"><span class="bdg" style="background:#1d5d3a;color:#c9f3d9">REMOTE</span> <span class="bdg" style="background:#a32d2d;color:#ffd9d9">FAULT</span></div>
+  <div class="hz">0.0 <span class="sm">Hz</span></div><div class="sm">0.0 A &nbsp;·&nbsp; DC 553 V</div>
+  <div class="sm" style="margin:10px 0">Setpoint &nbsp;<span class="inp">25.0</span> Hz</div>
+  <div style="display:flex;gap:8px"><span class="btn" style="background:#2e7d32;color:#fff">START</span><span class="btn" style="background:#a32d2d;color:#fff">STOP</span></div></div>
+ <div class="pn"><div class="hd"><b>FLOW</b><span class="sm">MV145 · ID 4</span></div><svg viewBox='0 0 90 70' width='96' height='75' style='float:right;margin:-4px 0 0 6px'><rect x='0' y='29' width='90' height='14' fill='#6f93a2'/><rect x='26' y='18' width='38' height='36' rx='5' fill='#0b1a22' stroke='#3ecf6e' stroke-width='4'/><text x='45' y='42' text-anchor='middle' font-size='15' font-weight='700' fill='#3ecf6e' font-family='Segoe UI,Arial'>FM</text><line x1='45' y1='18' x2='45' y2='6' stroke='#3ecf6e' stroke-width='3'/><circle cx='45' cy='5' r='4' fill='#3ecf6e'/></svg>
+  <div style="margin:8px 0"><span class="bdg" style="background:#1d5d3a;color:#c9f3d9">COMM OK</span></div>
+  <div class="hz">78.0 <span class="sm">l/s</span></div>
+  <div class="sm" style="margin-top:12px">Totalizer T+</div><div style="font-size:24px;font-weight:600;color:#e8f6fb">1,575,124 m³</div></div>
+</div>
+<div class="note">Contoh tampilan — angka karangan, bukan data live. Tombol redup = mode LOCAL (diabaikan PLC). Simbol pompa: hijau running, abu ready/stop, merah fault, redup belum terpasang.</div>
+</div></body></html>

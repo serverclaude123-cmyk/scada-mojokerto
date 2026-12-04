@@ -4,7 +4,7 @@ Status (23 Nov 2026): rev4 = rev3 + simbol input/output fisik (SEL_REMOTE, ESTOP
 dalam satu rung IL tidak boleh); diperbaiki di rev2 (dipecah jadi `CLR_START_*` / `CLR_STOP_*`). **rev2 belum di-compile,
 BELUM di-download, BELUM diuji.**
 
-- Proyek: `C:\Users\Admin\claude\mojokerto-rev7.smbp` (PC#2), dibuat oleh
+- Proyek: `C:\Users\Admin\claude\mojokerto-rev15.smbp` (PC#2), dibuat oleh
   `C:\Users\Admin\claude\build_mojokerto_rev1.ps1` dari `mojokerto.smbp` buatan user
   (konfigurasi Ethernet + SL1 IOScanner 6 device). File sumber tidak diubah.
 - **Sumber kebenaran = skrip generator.** Kalau program diubah di Machine Expert Basic, skrip
@@ -17,6 +17,12 @@ cycle time channel satuan **10 ms**; maks 16 device, **10 channel per device**;
 `LD 1` untuk rung tanpa syarat; `DINT_TO_REAL`/`REAL_TO_INT` ada; **tidak ada MIN/MAX** (pakai
 perbandingan). Nama enum channel diambil dari `SchneiderElectric.SoMachineBasic.Entities.dll`.
 
+- **rev15 (4 Des 2026, belum di-compile):** sama dengan rev14, hanya rung 0 INIT `S %M91` -> **`R %M91`** (parameter `$FlowInstalled = 0`). Sebab: lapangan 4 Des 15:07–15:11 dengan MV145 tersambung ke bus bersama 4 VSD -> semua VSD timeout bergantian, reset IOScanner 34 -> 49; MV145 dicabut -> 4 VSD stabil (reset berhenti), baca flow terjadwal 15:14:29 gagal tanpa mengganggu VSD. MV145 (baterai saja) membebani bus; jam 14:33 ia terbaca hanya karena VSD sedang dicopot. Rencana: MV145 dibaca ESP32 Ethernet sendiri (MQTT), device flow nanti dihapus dari IOScanner. Untuk memasang MV145 lagi di bus: generate dengan `-FlowInstalled 1`.
+- **rev14 (4 Des 2026, compile OK, di-download +-15:00):** flow meter MV145 **terbaca pertama kali 14:33** (sesudah SPD Helox RS-24V/2S di jalur RS485 dilepas/disambung langsung; MV145 menu: ID 4, 19200, parity NO, reply delay 0 ms, char timeout 2 — benar). Flow 155–231 l/s, word order `%M99`=0 benar (`%MF1100` = data mentah). `%M91` diset 1 lewat Modbus (persetujuan user). Perubahan: (1) MV145 tanpa catu luar -> **dibaca tiap 15 menit** (`$FlowPeriodSec` 900): kedua channel flow memakai trigger `IoScannerChannelTriggerRisingEdge` + `<MemoryBit>%M130</MemoryBit>` (format dari contoh Schneider `Examples\xSample_TeSys_LULC033.smbe`); `%MW1612` = detik jadwal, `%M130` FLOW_READ_TRIG naik tiap 900 s, turun 2 s kemudian. Nilai flow MV145 = rata-rata sejak baca terakhir -> **debit rata-rata 15 menit**. (2) Flow tidak OK -> 30 s sebelum jadwal minta reset IOScanner sekali (`%M117`, dieksekusi bersama pulse `%M111`); rung reset 5 menit rev13 dihapus. (3) COMM flow: baik = status channel 0 di -1..0 **dan** totalizer T+ (`%MW1426/1427`) bukan nol; buruk = error/exception atau T+ nol (channel "set to zero"). (4) Channel reg 0051 dihapus (MV145 menjawab exception 2); `%MW1117` = 0. (5) Response timeout device flow **1 s** (VSD tetap 300 ms). (6) Cold start: `S %M91` dan pembacaan flow pertama +-20 s sesudah start. Catatan: setpoint VSD (`%MW1006…`) kembali 0 sesudah download/cold start (terlihat 4 Des 11:25) — isi ulang dari SCADA. 156 rung.
+- **rev13 (4 Des 2026, compile OK, di-download 11:2x; dicek baca Modbus 2 menit: 4 VSD COMM OK, `%M115`=1, reset `%MW1611` tetap 0, VSD3/flow channel -2 = belum ada):** riwayat alarm FUXA 1–3 Des: alarm COMM hanya di jam kerja (pekerjaan kabel/flow meter), 21 jam tanpa putus saat bus tidak disentuh. Tapi 1 Des alarm FLOW 146x hampir sama dengan VSD4/VSD5 148x: reset IOScanner tiap 15 s karena flow gagal ikut memutus semua VSD. Perubahan: (1) **VSD dan flow dipisah** — `%M115` VSD_COMM_OK; reset cepat (`$RetrySec` 15 s) hanya bila ada **VSD** terpasang yang tidak OK; flow terpasang (`%M91`=1) yang gagal sendirian hanya minta reset tiap **300 s** (`%MW1612` hitungan detik, `%M117` permintaan, dieksekusi bersama pulse `%M111` supaya pengaman 3 s tetap jalan). (2) **COMM padam tertunda** — kondisi buruk (`%M120–125`) dihitung per detik di `%MW1690–1695`; hitungan baik `%MW162x` baru di-nol-kan bila buruk **>= 5 s** berturut-turut (`$LostSec`). Gangguan sesaat sesudah reset (+-3 s) tidak lagi memunculkan alarm COMM. Konsekuensi: COMM putus sungguhan baru tampil +-5 s kemudian (drive sendiri timeout +-10 s, Last speed).
+- **rev12 (3 Des 2026):** lapangan: keempat drive terpasang (VSD1/2/4/5) berkomunikasi, logika rev11 benar membedakan device ada/tidak. Tapi reset IOScanner tiap 15 s (karena VSD3 + flow belum ada) membuat data VSD1 sesaat 0 -> COMM VSD1 padam +-3 s tiap reset. Sekarang reset hanya bila ada device **terpasang** yang tidak OK (`%M114`); `%SW210` tidak dipakai lagi. Saklar baru **`%M91` FLOW_INSTALLED** (seperti `%M90` VSD3): set 1 saat flow meter dipasang. Catatan: status channel `%IWNS` juga 0 untuk device yang tidak ada, jadi COMM drive bergantung pada status word <> 0.
+- **rev11 (2 Des 2026):** di lapangan status DEVICE IOScanner = 2 (dan `%SW210` = 2) juga muncul untuk device yang tidak ada / tidak menjawab -> semua COMM hijau padahal VSD1/2/4 status word 0. Sekarang `COMM_OK` = **status channel 0 = 0** (`%IWNS10x.0`) **dan** status word drive <> 0, selama >= 3 s. Semua status channel disalin ke `%MW1630 + 10*dev + ch` (flow `%MW1660`) untuk diagnosa jarak jauh. Auto-reset IOScanner juga jalan bila ada device terpasang yang tidak OK (`%M114`). `SP_MAX` (`%MW991`) dijaga 1..500 (pengaman). Catatan: angka "244" dan "DC bus 10 V" yang sempat dilaporkan berasal dari bug pembaca Modbus diagnosa (byte atas terbuang), bukan dari PLC.
+
 ### rev5/rev6 (24 Nov 2026): IOScanner auto-retry (rev6: `LDR %S6` ditolak compiler, diganti deteksi sisi naik manual dengan `%M112`)
 Temuan lapangan: setelah download rev4 semua device status **3**, LED SL1 hanya berkedip 4x saat
 start lalu mati, counter ACS550 5306/5307/5308 tidak bergerak. Help M221: *"If a communication
@@ -24,6 +30,7 @@ interruption occurs, the IOScanner stops"* — device yang sekali gagal tidak di
 - Rung `RETRY_*`: tiap 15 s, kalau `%SW210` ≠ 2, program men-set **`%S110`** (reset Modbus Serial
   IOScanner SL1). `%MW1606` = salinan `%SW210`, `%MW1611` = jumlah reset.
 - rev7: `COMM_OK` di-SET saat status 2, di-RESET saat status error (bukan 2 dan bukan 1); status 1 (init sesudah reset) tidak mengubahnya. rev5/6 menganggap 1 = OK sehingga device yang tidak terpasang ikut hijau (terlihat di FUXA 24 Nov).
+- rev8: rev7 masih hijau sesaat untuk device yang TIDAK ada, karena sesudah reset `%S110` status langsung 2 sebelum channel pertama gagal. Sekarang `COMM_OK` = status 2 berturut-turut **>= 3 detik** (hitungan `%MW1620–1625`, pulse 1 s `%M113`).
 - Response timeout per device 10 → **3 (300 ms)** supaya device yang belum terpasang tidak menahan bus.
 - **TERBUKTI 24 Nov 2026 (rev6 di PLC):** `%MW1600` VSD1 = **2**, `%IWNS100.0/.1/.2` = 0 (ketiga channel ACS550 OK), `%SW210` = 3 (karena VSD2–5 + flow belum terpasang), `%MW1611` naik. Kabel PLC SL1 ↔ ACS550 dan setting 19200 8N1 ID1 benar.
 
@@ -32,10 +39,10 @@ interruption occurs, the IOScanner stops"* — device yang sekali gagal tidak di
 | Dev | Nama di proyek | Slave ID | Tipe | Output RUN | Base `%MW` FUXA | Raw `%MW` |
 |---|---|---|---|---|---|---|
 | 0 | vsd1acs550 | 1 | **ACS550** | `%Q0.0` | 1000 | 1300 |
-| 1 | vsd2 | 2 | ACS580 | `%Q0.1` | 1020 | 1340 |
+| 1 | vsd2 | 2 | **ACS550** (rev9, dulu salah ACS580) | `%Q0.1` | 1020 | 1340 |
 | 2 | vsd3future | 3 | ACS580 **(belum terpasang)** | `%Q0.2` | 1040 | 1380 |
 | 3 | flowmeter | 4 | ISOIL MV145 | — | 1100 | 1420 |
-| 4 | vsd4 | 5 | ACS580 | `%Q0.3` | 1060 | 1460 |
+| 4 | vsd4 | 5 | **ACS550** (rev10, dulu salah ACS580) | `%Q0.3` | 1060 | 1460 |
 | 5 | vsd5 | 6 | ACS580 | `%Q0.4` | 1080 | 1500 |
 
 ### Input panel (rev3, keputusan user 23 Nov 2026)
@@ -60,7 +67,7 @@ interruption occurs, the IOScanner stops"* — device yang sekali gagal tidak di
 
 ## 2. Channel IOScanner (semua cyclic 50 × 10 ms = 500 ms, error → set to zero)
 
-ACS580 (dev 1, 2, 4, 5) — 5 channel:
+ACS580 (dev 2, 5) — 5 channel:
 | Ch | Nama | Fungsi | Offset/Len | Isi | Objek |
 |---|---|---|---|---|---|
 | 0 | SW_REF_ACT | FC03 | 1 / 4 | 400002 ref1, 400003 ref2, **400004 SW**, 400005 act1 | `%IWNd.0.0–3` |
@@ -69,8 +76,8 @@ ACS580 (dev 1, 2, 4, 5) — 5 channel:
 | 3 | VOUT | FC03 | 112 / 1 | 01.13 (1 = 1 V); 01.12 tidak ada → terpisah | `%IWNd.3.0` |
 | 4 | REF1_WRITE | FC16 | 1 / 1 | tulis 400002 ref1 | `%QWNd.4.0` |
 
-ACS550 (dev 0) — 3 channel: ch0 FC03 1/4 (40002–40005) → `%IWN100.0.0–3`;
-ch1 FC03 102/9 (par 0103–0111) → `%IWN100.1.0–8`; ch2 FC16 1/1 → `%QWN100.2.0`.
+ACS550 (dev 0, dev 1 / VSD2 sejak rev9, dev 4 / VSD4 sejak rev10) — 3 channel: ch0 FC03 1/4 (40002–40005) → `%IWN100.0.0–3` (VSD2: `%IWN101…`, VSD4: `%IWN104…`);
+ch1 FC03 102/9 (par 0103–0111) → `%IWN100.1.0–8`; ch2 FC16 1/1 → `%QWN100.2.0` (VSD2: `%QWN101.2.0`, VSD4: `%QWN104.2.0`).
 
 Flow MV145 (dev 3) — 3 channel FC04: ch0 2/19 (reg 0002–0020) → `%IWN103.0.0–18`;
 ch1 27/10 (reg 0027–0036) → `%IWN103.1.0–9`; ch2 51/1 → `%IWN103.2.0`.
@@ -116,7 +123,7 @@ error, `%M82` di bawah MIN, `%M83` di atas MAX. **`%M99` WORD_SWAP** (lihat §5)
 `%MW1600–1605` status device IOScanner dev 0–5. `%MD1210–1216` / `%MF1220–1226` / `%MW1251–1255`
 sementara. Batas proyek: `%MW` 0–1999, `%M` 0–511 (Memory allocation manual di file user).
 
-## 4. Isi program (109 rung, urutan penting)
+## 4. Isi program (156 rung di rev14, urutan penting)
 1. `INIT` — `%S13`: SP_MIN 0, SP_MAX 500.
 2. `RAW_*` — salin semua `%IWN` dan `%IWNS` ke `%MW13xx–16xx` (hanya assignment).
 3. `COMM_OK_*` — `[%MW160x = 2]` → `%M6x`; `COMM_LOST_*` → `%M7x`.
@@ -133,7 +140,7 @@ Comm lost **tidak** mematikan RUN (keputusan: drive Last speed). Skala `/40` dan
 bila **46.02 (ACS580) dan 1105 (ACS550) = 50,0 Hz**.
 
 ## 5. Langkah di Machine Expert Basic sebelum download
-1. Tutup `mojokerto.smbp`, buka **`mojokerto-rev7.smbp`**.
+1. Tutup `mojokerto.smbp`, buka **`mojokerto-rev15.smbp`**.
 2. SL1 Polarization **tidak bisa diubah** (abu-abu, "4.7 kΩ"): SL1 bawaan M221 punya bias internal tetap 4,7 kΩ (impedansi tinggi). Bias kuat diambil dari drive — lihat `docs/rs485-bus-plc-master.md` §Aturan fisik bus.
 3. Cek IOScanner → tiap device: channel dan offset sesuai §2.
 4. **Compile.** Kalau ada rung merah, catat nama rung + pesan errornya.

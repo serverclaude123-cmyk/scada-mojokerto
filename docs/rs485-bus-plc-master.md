@@ -13,10 +13,10 @@ Keputusan user (23 Nov 2026):
 PC#2 FUXA ──Modbus TCP── PLC M221 ──RS485 (Modbus RTU master)───────────────────────────────┐
                            │ [120Ω+bias]                                                    │
                            ├─ ID 1 VSD1 ACS550                                              │
-                           ├─ ID 2 VSD2 ACS580                                              │
+                           ├─ ID 2 VSD2 ACS550                                              │
                            ├─ ID 3 VSD3 ACS580 (belum terpasang)                            │
                            ├─ ID 4 Flow meter ISOIL MV145                                   │
-                           ├─ ID 5 VSD4 ACS580                                              │
+                           ├─ ID 5 VSD4 ACS550                                              │
                            └─ ID 6 VSD5 ACS580 [120Ω di perangkat paling ujung kabel]       │
                            output %Q0.0–Q0.4 → DI start VSD1–VSD5 (hardwired) ──────────────┘
 ```
@@ -89,7 +89,7 @@ Sumber: `ACS580 Firmware Manual.pdf` (462 hal.), grup 58 hal. 308–319, data ta
 | Par | Nilai | Catatan dari manual |
 |---|---|---|
 | 58.01 Protocol | **Modbus RTU** | |
-| 58.03 Node address | **2 / 3 / 5 / 6** | VSD2 / VSD3 / VSD4 / VSD5 |
+| 58.03 Node address | **3 / 6** | VSD3 / VSD5 (VSD2 dan VSD4 = ACS550, lihat bagian ACS550) |
 | 58.04 Baud rate | **19.2 kbps** (default) | |
 | 58.05 Parity | **8 NONE 1** | default pabrik **8 EVEN 1** — wajib diubah supaya sama dengan ACS550 & MV145 |
 | 58.14 Comm loss action | **Last speed** | keputusan user 23 Nov 2026. Default *Fault*. Saat Modbus putus: warning A7CE, frekuensi dibekukan di nilai terakhir, motor TETAP jalan. Berhenti tetap bisa lewat STOP hardwired PLC |
@@ -134,7 +134,10 @@ Baca lain (yang dipakai program, lihat `docs/plc-program-m221.md` §2):
 
 Per ACS580: 4 kanal baca + 1 kanal tulis Ref1.
 
-## ACS550 (VSD1, slave ID 1)
+## ACS550 (VSD1 slave ID 1, VSD2 slave ID 2, VSD4 slave ID 5)
+VSD2 dikonfirmasi ACS550 (2 Des 2026): set **5302 = 2**, 5303 = 19.2 kbps, 5304 = 8 NONE 1, 5305 = ABB DRV LIM,
+1103 = 8 (COMM), 1105 = 50,0 Hz, 3018 = LAST SPEED, 3019 ±10 s — sama dengan VSD1.
+VSD4 juga ACS550 (dikonfirmasi 2 Des 2026): setelan sama, dengan **5302 = 5**.
 Peta register lama tetap berlaku (lihat README §1): status 40004, ref 40002, blok par 0103–0111.
 
 ## PLC M221 sebagai master

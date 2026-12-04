@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>Mockup SCADA terang</title>
+<style>
+body{margin:0;background:#dfe6ec;font-family:Segoe UI,Arial,sans-serif;color:#1c2b36}
+.scr{width:1376px;padding:14px;box-sizing:border-box}
+.pn{background:#f4f7fa;border:1px solid #b9c7d3;border-radius:10px;overflow:hidden}
+.ph{background:linear-gradient(#e9eef3,#d9e2ea);border-bottom:1px solid #b9c7d3;text-align:center;font-weight:700;font-size:16px;padding:6px 0;color:#16324a}
+.ph span{font-weight:400}
+.top{display:grid;grid-template-columns:350px 1fr 362px;gap:12px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.lamp{display:flex;align-items:center;gap:7px;font-size:12px;color:#33475b;height:21px}
+.dot{width:13px;height:13px;border-radius:50%;border:1px solid #8a9aa8;background:#d5dde4}
+.g{background:#3ecf6e;border-color:#239a4c}.r{background:#e24b4a;border-color:#a32d2d}.y{background:#f2b84b;border-color:#b8811d}.b{background:#35b7e8;border-color:#1f86ad}
+.val{display:grid;grid-template-columns:1fr auto 34px;align-items:baseline;column-gap:6px;font-size:15px;height:25px}
+.val b{font-size:23px;color:#16324a;text-align:right}
+.val i{font-style:normal;font-size:14px;color:#33475b}
+.inp{display:inline-block;width:92px;border:1px solid #9aabb9;background:#fff;border-radius:4px;padding:4px 8px;font-size:18px;text-align:center}
+.btn{display:inline-block;border-radius:5px;padding:6px 0;width:92px;text-align:center;font-weight:700;font-size:17px;color:#fff}
+.st{background:#2e8b3e}.sp{background:#c23a36}.en{background:#eef2f5;color:#33475b;border:1px solid #9aabb9;font-size:12px;width:44px;padding:6px 0;font-weight:600}
+.dis{opacity:.35}
+.small{font-size:10px;color:#4a5d6c;text-align:center}
+</style></head><body><div class="scr">
+
+<div class="top">
+ <div class="pn"><div class="ph">LOG ALARM</div>
+  <div style="margin:8px;background:#fff;border:1px solid #c6d1da;border-radius:6px;padding:6px 8px;font-size:13px;line-height:1.55">
+   <div style="color:#c23a36">14:32:01 | Pompa 5 FAULT (trip)</div>
+   <div style="color:#2e8b3e">14:31:45 | Flowmeter COMM OK</div>
+   <div>14:30:10 | Pompa 1 setpoint 48.5 Hz</div>
+   <div style="color:#c27c0e">14:12:40 | Pompa 3 belum terpasang</div>
+   <div style="color:#c23a36">13:58:02 | Pompa 4 komunikasi putus</div>
+   <div>13:57:20 | Mode panel LOCAL → REMOTE</div>
+  </div></div>
+
+ <div class="pn" style="display:grid;grid-template-columns:1.15fr 1fr .8fr">
+  <div style="grid-column:1/4" class="ph">SCADA MOJOKERTO <span>— 5 POMPA + FLOWMETER</span></div>
+  <div style="text-align:center;padding-top:14px;border-right:1px solid #c6d1da">
+   <div style="font-family:Consolas,monospace;font-size:54px;font-weight:700;color:#16324a;letter-spacing:2px">14:33:45</div>
+   <div style="font-size:20px">04/12/2026</div></div>
+  <div style="text-align:center;padding-top:12px;border-right:1px solid #c6d1da">
+   <div style="font-size:14px">PLC M221</div>
+   <div style="display:flex;justify-content:center;align-items:center;gap:8px;margin:4px 0 10px"><span class="dot g" style="width:22px;height:22px"></span><b style="font-size:22px;color:#2e8b3e">ONLINE</b></div>
+   <div style="font-size:14px">MODE PANEL</div>
+   <div style="display:flex;justify-content:center;align-items:center;gap:8px;margin-top:4px;font-size:13px"><b style="color:#1f86ad">REMOTE</b>
+    <span style="width:44px;height:20px;border-radius:10px;background:#35b7e8;position:relative;display:inline-block"><span style="position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff"></span></span><span style="color:#8a9aa8">LOCAL</span></div></div>
+  <div style="text-align:center;padding-top:10px">
+   <div style="font-weight:700;color:#c23a36;font-size:14px">E-STOP</div>
+   <div style="margin:6px auto;width:58px;height:58px;border-radius:50%;background:#e8c64a;display:flex;align-items:center;justify-content:center"><div style="width:42px;height:42px;border-radius:50%;background:#d23b35;border:3px solid #a32d2d"></div></div>
+   <div style="font-size:13px;color:#2e8b3e;font-weight:600">AMAN</div></div>
+ </div>
+
+ <div class="pn"><div class="ph">FLOWMETER <span>(ISOMAG MV145 · ID 4)</span></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px">
+   <svg viewBox="0 0 160 100" style="width:100%;height:110px;background:#fff;border:1px solid #c6d1da;border-radius:4px">
+    <polygon fill="#7fb4e3" opacity=".6" points="0,100 0,70 15,62 30,66 45,40 60,48 75,22 90,30 105,58 120,64 135,52 150,56 160,50 160,100"/>
+    <polyline fill="none" stroke="#2f7fc4" stroke-width="2" points="0,70 15,62 30,66 45,40 60,48 75,22 90,30 105,58 120,64 135,52 150,56 160,50"/></svg>
+   <div style="text-align:center"><div style="font-size:13px">TOTALIZER T+</div><div style="font-size:26px;font-weight:700;color:#16324a">1,575,124</div><div style="font-size:13px">m³</div>
+    <div style="font-size:13px;margin-top:6px">FLOW</div><div style="font-size:26px;font-weight:700;color:#16324a">78.0 <span style="font-size:14px;font-weight:400">l/s</span></div></div>
+  </div></div>
+</div>
+
+<div class="grid" id="g"></div>
+</div>
+<script>
+function pump(col){return `<svg viewBox="0 0 110 120" width="104" height="114"><path d="M14 46 C4 46 4 30 14 22" fill="none" stroke="#33475b" stroke-width="3" marker-end="url(#a)"/>
+<path d="M96 22 C106 30 106 46 96 52" fill="none" stroke="#33475b" stroke-width="3"/><polygon points="92,52 100,52 96,60" fill="#33475b"/>
+<rect x="30" y="2" width="30" height="16" rx="2" fill="#1c3a55"/><rect x="26" y="0" width="38" height="5" fill="#1c3a55"/>
+<circle cx="55" cy="56" r="40" fill="#1c3a55"/><circle cx="55" cy="56" r="29" fill="${col}"/><circle cx="55" cy="56" r="24" fill="#e9eef3"/>
+<g fill="#1c3a55">${[0,45,90,135,180,225,270,315].map(a=>`<path transform="rotate(${a} 55 56)" d="M55 56 C58 44 66 38 72 36 C66 44 62 50 58 58 Z"/>`).join('')}</g>
+<circle cx="55" cy="56" r="6" fill="#1c3a55"/><polygon points="28,90 82,90 92,114 18,114" fill="#1c3a55"/></svg>`}
+const P=[
+ {n:1,t:'ACS550',id:1,st:'run',f:'48.5',sp:'50.0',a:'12.3',dc:'527',v:'398',set:'48.5',rem:1},
+ {n:2,t:'ACS550',id:2,st:'ready',f:'0.0',sp:'49.1',a:'0.0',dc:'525',v:'0',set:'49.1',rem:1},
+ {n:3,t:'ACS580',id:3,st:'none'},
+ {n:4,t:'ACS550',id:5,st:'ready',f:'0.0',sp:'49.0',a:'0.0',dc:'550',v:'0',set:'49.0',rem:0},
+ {n:5,t:'ACS580',id:6,st:'fault',f:'0.0',sp:'48.7',a:'0.0',dc:'553',v:'0',set:'48.7',rem:1}];
+const g=document.getElementById('g');
+for(const p of P){
+ const run=p.st=='run',flt=p.st=='fault',none=p.st=='none';
+ const ring=none?'#b9c7d3':run?'#3ecf6e':flt?'#e24b4a':'#9aabb9';
+ const L=(c,t)=>`<div class="lamp"><span class="dot ${c}"></span>${t}</div>`;
+ const lamps=none?['RUN','FAULT','WARN','COMM','REM','PLC Q'].map(t=>L('',t)).join(''):
+  L(run?'g':'','RUN')+L(flt?'r':'','FAULT')+L('', 'WARN')+L('g','COMM')+L(p.rem?'b':'','REM')+L(run?'g':'','PLC Q');
+ const V=(l,v,u)=>`<div class="val"><span>${l}</span><b>${none?'--':v}</b><i>${u}</i></div>`;
+ const dis=(!p.rem||none)?' dis':'';
+ g.insertAdjacentHTML('beforeend',`<div class="pn"><div class="ph">POMPA ${p.n} <span>(${p.t} · ID ${p.id})${none?' — BELUM TERPASANG':''}</span></div>
+ <div style="display:grid;grid-template-columns:110px 78px 1fr;gap:6px;padding:8px 12px 4px;align-items:center">
+  <div style="${none?'opacity:.35':''}">${pump(ring)}</div><div>${lamps}</div>
+  <div>${V('Frekuensi:',p.f,'Hz')}${V('Setpoint di drive:',p.sp,'Hz')}${V('Arus:',p.a,'A')}${V('DC bus:',p.dc,'V')}${V('Tegangan output:',p.v,'V')}</div></div>
+ <div style="display:flex;align-items:end;gap:8px;padding:0 12px 10px">
+  <div><div style="font-size:13px">Set frekuensi (Hz)</div><span class="inp${none?' dis':''}">${none?'':p.set}</span></div>
+  <span class="btn en${none?' dis':''}">ENTER</span><div style="flex:1"></div>
+  <div><span class="btn st${dis}">START</span><div class="small">Hanya mode REMOTE</div></div>
+  <div><span class="btn sp${dis}">STOP</span><div class="small">&nbsp;</div></div></div></div>`);
+}
+g.insertAdjacentHTML('beforeend',`<div class="pn"><div class="ph">FLOWMETER <span>(ISOMAG MV145 · ID 4) — DETAIL</span></div>
+ <div style="display:grid;grid-template-columns:110px 1fr;gap:10px;padding:10px 14px">
+  <div><div class="lamp"><span class="dot g"></span>COMM</div><div class="lamp"><span class="dot"></span>PIPA KOSONG</div><div class="lamp"><span class="dot"></span>COIL ERR</div><div class="lamp"><span class="dot"></span>MIN</div><div class="lamp"><span class="dot"></span>MAX</div></div>
+  <div>${[['Flow (unit alat):','280.8','m³/h'],['Flow:','78.0','l/s'],['Flow % skala:','63.5','%'],['Kecepatan:','1.2','m/s'],['Totalizer T+:','1,575,124','m³'],['Totalizer T−:','0','m³'],['Baterai:','96','%']].map(r=>`<div class="val"><span>${r[0]}</span><b>${r[1]}</b><i>${r[2]}</i></div>`).join('')}</div></div></div>`);
+</script>
+<div style="font-size:12px;color:#5a6b78;padding:0 14px 10px">Contoh tampilan — angka karangan, bukan data live. Tombol redup = mode LOCAL / belum terpasang. Warna cincin pompa: hijau running, abu ready/stop, merah fault.</div>
+</body></html>

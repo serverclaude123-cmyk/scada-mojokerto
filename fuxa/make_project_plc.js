@@ -49,15 +49,15 @@ const coil = (id, m, logged = false) => tag(id, COIL, m, 'Bool', 1, 0, logged);
 const word = (id, mw, type = 'Int16', div = 1, fmt = 0, logged = false) => tag(id, HOLDING, mw, type, div, fmt, logged);
 
 const VSD = [
-  { n: 1, type: 'ACS550', id: 1 }, { n: 2, type: 'ACS580', id: 2 }, { n: 3, type: 'ACS580', id: 3, future: true },
-  { n: 4, type: 'ACS580', id: 5 }, { n: 5, type: 'ACS580', id: 6 },
+  { n: 1, type: 'ACS550', id: 1 }, { n: 2, type: 'ACS550', id: 2 /* ternyata ACS550, 2 Des 2026 */ }, { n: 3, type: 'ACS580', id: 3, future: true },
+  { n: 4, type: 'ACS550', id: 5 /* ternyata ACS550, 2 Des 2026 */ }, { n: 5, type: 'ACS580', id: 6 },
 ];
 for (const v of VSD) {
   const n = v.n, b = 1000 + 20 * (n - 1), p = `vsd${n}_`;
   coil(p + 'start', 8 + 2 * n);  coil(p + 'stop', 9 + 2 * n);
   coil(p + 'run_cmd', 19 + n, true); coil(p + 'running', 24 + n, true);
-  coil(p + 'fault', 39 + n, true); coil(p + 'warning', 44 + n); coil(p + 'remote', 49 + n);
-  coil(p + 'comm_ok', 59 + n); coil(p + 'comm_lost', 69 + n);
+  coil(p + 'fault', 39 + n, true); coil(p + 'warning', 44 + n); coil(p + 'remote', 49 + n, true);
+  coil(p + 'comm_ok', 59 + n, true /* penyaring event log */); coil(p + 'comm_lost', 69 + n);
   word(p + 'status_word', b, 'UInt16');
   word(p + 'freq', b + 1, 'Int16', 10, 1, true);
   word(p + 'current', b + 2, 'Int16', 10, 1, true);
@@ -67,7 +67,7 @@ for (const v of VSD) {
   word(p + 'setpoint', b + 6, 'Int16', 10, 1, true);   // ditulis FUXA (Hz), PLC menerima Hz x10
   word(p + 'ios_stat', 1600 + [0, 0, 1, 2, 4, 5][n], 'Int16');
 }
-coil('mode_remote', 30); coil('mode_estop_ok', 31);
+coil('mode_remote', 30, true); coil('mode_estop_ok', 31, true);   // DAQ: sumber event log
 coil('flow_comm_ok', 65); coil('flow_comm_lost', 75);
 coil('flow_pipe_empty', 80); coil('flow_coil_err', 81); coil('flow_min', 82); coil('flow_max', 83);
 coil('vsd3_installed', 90);
@@ -119,121 +119,240 @@ alarms.push(alarm('AL_FLOW_EMPTY', 'flow_pipe_empty', 'Flow meter: pipa kosong',
 alarms.push(alarm('AL_FLOW_COIL', 'flow_coil_err', 'Flow meter: coil excitation error', 'highhigh', 1, 1, 'FLOW', '#d32f2f'));
 alarms.push(alarm('AL_ESTOP', 'mode_estop_ok', 'E-STOP panel aktif', 'highhigh', 0, 0, 'PANEL', '#d32f2f'));
 
-// ---------------------------------------------------------------- view
-const W = 1400, H = 820;
+// ---------------------------------------------------------------- view (desain terang, Des 2026)
+const W = 1376, H = 832;
 const items = {};
-const svg = [`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">`,
-  `<rect x="0" y="0" width="${W}" height="${H}" fill="#f4f6f8" stroke-width="0" id="bg"/>`];
+const svg = [`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">`,
+  `<rect x="0" y="0" width="${W}" height="${H}" fill="#dfe6ec" stroke-width="0" id="bg"/>`];
 const prop = (variableId, src, extra = {}) => ({ events: [], variable: variableId, variableId, variableSrc: src, alarmId: '', alarmSrc: '', alarm: '', alarmColor: '', ...extra });
+const C = { ink: '#16324a', txt: '#33475b', dim: '#6b7d8c', line: '#c6d1da', green: '#2e9a4c', red: '#d23b35', amber: '#e0a020', blue: '#1f86ad', off: '#d5dde4' };
 
-function text(x, y, s, size = 16, color = '#263238', anchor = 'start', weight = 'normal') {
-  svg.push(`<text x="${x}" y="${y}" font-family="sans-serif" font-size="${size}" fill="${color}" text-anchor="${anchor}" font-weight="${weight}" stroke-width="0">${s}</text>`);
+function text(x, y, s, size = 16, color = C.txt, anchor = 'start', weight = 'normal') {
+  svg.push(`<text x="${x}" y="${y}" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" fill="${color}" text-anchor="${anchor}" font-weight="${weight}" stroke-width="0">${s}</text>`);
 }
-function value(id, x, y, variableId, unit, placeholder = '##.#', size = 22) {
+function value(id, x, y, variableId, unit, placeholder = '##.#', size = 22, anchor = 'end') {
   items[id] = { id, type: 'svg-ext-value', name: variableId, label: 'Value',
-    property: prop(variableId, PLC_ID, { ranges: [{ type: 'unit', min: 0, max: 100, text: unit }] }) };
-  svg.push(`<g id="${id}" type="svg-ext-value" text-anchor="end" font-family="sans-serif" font-size="${size}" fill="none" stroke-width="0">` +
-    `<text id="${id}_t" x="${x}" y="${y}" text-anchor="end" font-family="sans-serif" font-size="${size}" fill="#0d47a1" stroke-width="0" xml:space="preserve">${placeholder}</text></g>`);
+    property: prop(variableId, PLC_ID, { ranges: [] }) };
+  // satuan sebagai teks statis (range 'unit' tidak tampil di FUXA 1.3.5)
+  if (unit) text(anchor === 'end' ? x + 5 : x, anchor === 'end' ? y : y + size * 0.75, unit.trim(), Math.round(size * 0.62), C.txt, 'start');
+  svg.push(`<g id="${id}" type="svg-ext-value" text-anchor="${anchor}" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" fill="none" stroke-width="0">` +
+    `<text id="${id}_t" x="${x}" y="${y}" text-anchor="${anchor}" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" font-weight="bold" fill="${C.ink}" stroke-width="0" xml:space="preserve">${placeholder}</text></g>`);
 }
-function lamp(id, cx, cy, variableId, ranges, defColor, src = PLC_ID, r = 11) {
+// semaphore: satu ellipse yang warnanya diatur range nilai tag
+function lamp(id, cx, cy, variableId, ranges, defColor, src = PLC_ID, r = 7, stroke = '#8a9aa8') {
   items[id] = { id, type: 'svg-ext-gauge_semaphore', name: variableId, label: 'HtmlSemaphore', property: prop(variableId, src, { ranges }) };
   svg.push(`<g id="${id}" type="svg-ext-gauge_semaphore" font-family="sans-serif" font-size="14">` +
-    `<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r}" fill="${defColor}" stroke="#607d8b" stroke-width="1" id="${id}_e"/></g>`);
+    `<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r}" fill="${defColor}" stroke="${stroke}" stroke-width="${stroke === 'none' ? 0 : 1}" id="${id}_e"/></g>`);
 }
-const onOff = (on, off = '#bdbdbd') => [{ type: 'range', min: '0', max: '0', color: off }, { type: 'range', min: '1', max: '1', color: on }];
+const onOff = (on, off = C.off) => [{ type: 'range', min: '0', max: '0', color: off }, { type: 'range', min: '1', max: '1', color: on }];
+// Teks statis yang tampil/sembunyi menurut nilai tag (svg-ext-value tanpa variabel utama,
+// digerakkan action show/hide -- format FUXA 1.3.5). Awalnya display:none.
+// show = [min,max] rentang tampil; hide = daftar rentang sembunyi.
+function stateText(id, x, y, variableId, label, { color = '#c62828', size = 14, anchor = 'start', src = PLC_ID, show = [1, 1], hide = [[0, 0]] } = {}) {
+  const act = (type, [min, max]) => ({ type, variableId, range: { min, max }, options: {} });
+  items[id] = { id, type: 'svg-ext-value', name: label, label: 'Value',
+    property: prop('', src, { ranges: [], actions: [...hide.map(h => act('hide', h)), act('show', show)] }) };
+  items[id].property.variable = ''; items[id].property.variableId = '';
+  svg.push(`<g id="${id}" type="svg-ext-value" text-anchor="${anchor}" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" fill="none" stroke-width="0" style="display:none">` +
+    `<text id="${id}_t" x="${x}" y="${y}" text-anchor="${anchor}" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" font-weight="bold" fill="${color}" stroke-width="0" xml:space="preserve">${label}</text></g>`);
+}
+const alarmText = (id, x, y, variableId, label, color = '#c62828', size = 13) => stateText(id, x, y, variableId, label, { color, size });
 function input(id, x, y, w, h, variableId) {
   items[id] = { id, type: 'svg-ext-html_input', name: variableId, label: 'HtmlInput', property: prop(variableId, PLC_ID) };
-  svg.push(`<g id="${id}" stroke="#000000" text-anchor="right" font-family="sans-serif" font-size="14" fill="#f1f1f1ff" type="svg-ext-html_input">` +
-    `<rect id="svg_${id}" stroke="null" fill="#ffffff" height="${h}" width="${w}" y="${y}" x="${x}" stroke-width="0"/>` +
+  svg.push(`<g id="${id}" stroke="#000000" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#f1f1f1ff" type="svg-ext-html_input">` +
+    `<rect id="svg_${id}" stroke="#9aabb9" fill="#ffffff" height="${h}" width="${w}" y="${y}" x="${x}" stroke-width="1" rx="4"/>` +
     `<foreignObject id="H-${id}" width="${w}" height="${h}" y="${y}" x="${x}">` +
-    `<INPUT id="I-${id}" style="width: calc(100% - 7px); height: calc(100% - 7px); text-align: right; border: unset; background-color: rgb(255, 255, 255); color: rgb(0, 0, 0); vector-effect: non-scaling-stroke;" type="text"/>` +
+    `<INPUT id="I-${id}" style="width: calc(100% - 7px); height: calc(100% - 7px); text-align: center; font-size: 18px; border: unset; background-color: rgb(255, 255, 255); color: rgb(22, 50, 74); vector-effect: non-scaling-stroke;" type="text"/>` +
     `</foreignObject></g>`);
 }
 function button(id, x, y, w, h, variableId, label, fill) {
   const ev = (type, v) => ({ type, action: 'onSetValue', actparam: v, actoptions: { variablesMapping: [] } });
   items[id] = { id, type: 'svg-ext-html_button', name: label, label: 'HtmlButton',
     property: prop(variableId, PLC_ID, { events: [ev('mousedown', '1'), ev('mouseup', '0')], text: label }) };
-  svg.push(`<g id="${id}" type="svg-ext-html_button" fill="#FFFFFF" font-size="15" font-family="sans-serif" text-anchor="right" stroke="#000000">` +
-    `<rect stroke-width="0" x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" id="svg_${id}" stroke="#ffffff"/>` +
+  svg.push(`<g id="${id}" type="svg-ext-html_button" fill="#FFFFFF" font-size="17" font-family="sans-serif" text-anchor="middle" stroke="#000000">` +
+    `<rect stroke-width="0" x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" id="svg_${id}" stroke="#ffffff" rx="5"/>` +
     `<foreignObject x="${x}" y="${y}" height="${h}" width="${w}" id="H-${id}">` +
-    `<BUTTON style="width: 100%; height: 100%; vector-effect: non-scaling-stroke; background-color: ${fill}; color: rgb(255, 255, 255);" class="md-btn  md-btn-raised" id="B-${id}">${label}</BUTTON>` +
+    `<BUTTON style="width: 100%; height: 100%; vector-effect: non-scaling-stroke; background-color: ${fill}; color: rgb(255, 255, 255); font-weight: bold; font-size: 17px; border-radius: 5px;" class="md-btn  md-btn-raised" id="B-${id}">${label}</BUTTON>` +
     `</foreignObject></g>`);
 }
+// panel dengan bar judul
+let pnN = 0;
+function panel(x, y, w, h, title, sub = '') {
+  const n = pnN++;
+  svg.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="#f4f7fa" stroke-width="0" id="pn${n}_bg"/>`,
+    `<rect x="${x}" y="${y}" width="${w}" height="30" rx="10" fill="#dbe3eb" stroke-width="0" id="pn${n}_h1"/>`,
+    `<rect x="${x}" y="${y + 20}" width="${w}" height="10" fill="#dbe3eb" stroke-width="0" id="pn${n}_h2"/>`,
+    `<line x1="${x}" y1="${y + 30}" x2="${x + w}" y2="${y + 30}" stroke="#b9c7d3" stroke-width="1" id="pn${n}_hl"/>`,
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="none" stroke="#b9c7d3" stroke-width="1" id="pn${n}_bd"/>`);
+  svg.push(`<text x="${x + w / 2}" y="${y + 21}" font-family="Segoe UI, Arial, sans-serif" font-size="16" fill="${C.ink}" text-anchor="middle" stroke-width="0">` +
+    `<tspan font-weight="bold">${title}</tspan>${sub ? ` <tspan font-weight="normal">${sub}</tspan>` : ''}</text>`);
+}
+// simbol pompa: bagian statis + 2 cincin semaphore (abu/hijau running, merah fault di atasnya)
+function pump(idp, x, y, runTag, faultTag, dim) {
+  const cx = x + 55, cy = y + 56;
+  const D = '#1c3a55';
+  svg.push(`<g id="${idp}_s1" opacity="${dim ? 0.3 : 1}">` +
+    `<path d="M${x + 14} ${y + 46} C${x + 4} ${y + 46} ${x + 4} ${y + 30} ${x + 14} ${y + 22}" fill="none" stroke="${C.txt}" stroke-width="3"/>` +
+    `<polygon points="${x + 10},${y + 20} ${x + 20},${y + 18} ${x + 14},${y + 27}" fill="${C.txt}"/>` +
+    `<path d="M${x + 96} ${y + 22} C${x + 106} ${y + 30} ${x + 106} ${y + 46} ${x + 96} ${y + 52}" fill="none" stroke="${C.txt}" stroke-width="3"/>` +
+    `<polygon points="${x + 92},${y + 52} ${x + 100},${y + 52} ${x + 96},${y + 60}" fill="${C.txt}"/>` +
+    `<rect x="${x + 30}" y="${y + 2}" width="30" height="16" rx="2" fill="${D}"/><rect x="${x + 26}" y="${y}" width="38" height="5" fill="${D}"/>` +
+    `<polygon points="${x + 28},${y + 90} ${x + 82},${y + 90} ${x + 92},${y + 114} ${x + 18},${y + 114}" fill="${D}"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="40" fill="${D}"/></g>`);
+  if (dim) {
+    svg.push(`<circle cx="${cx}" cy="${cy}" r="29" fill="#b9c7d3" opacity="0.3" id="${idp}_rd"/>`);
+  } else {
+    lamp(`GSE_${idp}_run`, cx, cy, runTag, onOff('#3ecf6e', '#9aabb9'), '#9aabb9', PLC_ID, 29, 'none');
+    lamp(`GSE_${idp}_flt`, cx, cy, faultTag, onOff('#e24b4a', 'none'), 'none', PLC_ID, 29, 'none');
+  }
+  const blades = [0, 45, 90, 135, 180, 225, 270, 315].map(a =>
+    `<path transform="rotate(${a} ${cx} ${cy})" d="M${cx} ${cy} C${cx + 3} ${cy - 12} ${cx + 11} ${cy - 18} ${cx + 17} ${cy - 20} C${cx + 11} ${cy - 12} ${cx + 7} ${cy - 6} ${cx + 3} ${cy + 2} Z"/>`).join('');
+  svg.push(`<g id="${idp}_s2" opacity="${dim ? 0.3 : 1}"><circle cx="${cx}" cy="${cy}" r="24" fill="#e9eef3"/>` +
+    `<g fill="${D}">${blades}</g><circle cx="${cx}" cy="${cy}" r="6" fill="${D}"/></g>`);
+}
 
-// header
-text(40, 44, 'SCADA Mojokerto - 5 VSD + Flow', 26, '#263238', 'start', 'bold');
-text(40, 72, 'PLC M221', 14, '#546e7a');
-lamp('LMP_plc_conn', 120, 67, connTagId, [
-  { type: 'range', min: '0', max: '0', color: '#c62828' }, { type: 'range', min: '3', max: '3', color: '#f9a825' },
-  { type: 'range', min: '5', max: '5', color: '#2e7d32' }], '#c62828', SERVER_ID, 9);
-text(150, 72, 'Mode panel', 14, '#546e7a');
-lamp('LMP_mode', 245, 67, 'mode_remote', [{ type: 'range', min: '0', max: '0', color: '#f9a825' }, { type: 'range', min: '1', max: '1', color: '#2e7d32' }], '#bdbdbd', PLC_ID, 9);
-text(265, 72, 'hijau = REMOTE (SCADA), kuning = LOCAL (tombol panel; START/STOP di sini diabaikan PLC)', 12, '#90a4ae');
-text(900, 72, 'E-stop', 14, '#546e7a');
-lamp('LMP_estop', 960, 67, 'mode_estop_ok', onOff('#2e7d32', '#c62828'), '#c62828', PLC_ID, 9);
+// ---- baris atas, kolom 1: logo + nama (atas) dan EVENT LOG (bawah)
+// Logo (4 Des 2026): dipotong dari gambar desain user, disimpan di fuxa/widgets/logo-*.png
+// dan ditanam sebagai data URI supaya tidak bergantung file di server.
+// EVENT LOG = widget /_widgets/event-log.html dalam iframe; membaca historian FUXA (/api/daq):
+// RUN/STOP, TRIP, REMOTE/LOCAL, E-STOP, setpoint.
+// Alarm komunikasi sengaja tidak ditampilkan (keputusan user 4 Des 2026); alarm tetap ada di lonceng header.
+// Format iframe FUXA 1.3.5: 'svg-ext-own_ctrl-iframe', div 'D-<id>', property.address (boleh relatif).
+{
+  const x0 = 14, y0 = 14, w = 440, h = 200;
+  const png = f => 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'widgets', f)).toString('base64');
+  svg.push(`<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="10" fill="#f4f7fa" stroke="#b9c7d3" stroke-width="1" id="logo_bg"/>`);
+  svg.push(`<image x="${x0 + 12}" y="${y0 + 6}" width="44" height="60" href="${png('logo-jatim.png')}" xlink:href="${png('logo-jatim.png')}" preserveAspectRatio="xMidYMid meet" id="logo_jatim"/>`);
+  // logo PT Air Bersih Jatim: simbol dari foto layar SCADA SPAM Regional Mojolagres (latar dibuang)
+  svg.push(`<image x="${x0 + 62}" y="${y0 + 12}" width="76" height="48" href="${png('logo-pabj.png')}" xlink:href="${png('logo-pabj.png')}" preserveAspectRatio="xMidYMid meet" id="logo_pabj"/>`);
+  text(x0 + 148, y0 + 32, 'SPAM MOJOLAGRES', 22, C.ink, 'start', 'bold');
+  text(x0 + 149, y0 + 54, 'PT AIR BERSIH JATIM', 14, C.txt, 'start', 'bold');
+  svg.push(`<line x1="${x0}" y1="${y0 + 72}" x2="${x0 + w}" y2="${y0 + 72}" stroke="#b9c7d3" stroke-width="1" id="logo_hl"/>`);
+  text(x0 + 12, y0 + 89, '<tspan font-weight="bold">EVENT LOG</tspan> (24 jam)', 13, C.ink);
+  const id = 'OXC_eventlog', tx = x0 + 8, ty = y0 + 95, tw = w - 16, th = h - 101;
+  items[id] = { id, type: 'svg-ext-own_ctrl-iframe', name: 'Event log', label: 'HtmlIframe',
+    property: { address: '/_widgets/event-log.html', variableId: '', events: [] } };
+  svg.push(`<g id="${id}" type="svg-ext-own_ctrl-iframe" style="pointer-events:none" fill="#ffffff" stroke="#000000" stroke-width="1" font-size="12" font-family="sans-serif" text-anchor="right" xml:space="preserve">` +
+    `<rect x="${tx}" y="${ty}" width="${tw}" height="${th}" stroke-width="0" fill="#ffffff" id="svg_${id}"/>` +
+    `<foreignObject x="${tx}" y="${ty}" height="${th}" width="${tw}" id="H-${id}"><div id="D-${id}" style="width:100%;height:100%;"></div></foreignObject></g>`);
+}
+// ---- baris atas, kolom 2: jam + tanggal (atas), status sistem (PLC, mode panel, E-STOP indikator)
+// Jam = widget /_widgets/clock.html dalam iframe (jam komputer penampil, 4 Des 2026).
+{
+  const x0 = 14 + 452, y0 = 14, w = 440, h = 200;
+  svg.push(`<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="10" fill="#f4f7fa" stroke="#b9c7d3" stroke-width="1" id="st_bg"/>`);
+  const cid = 'OXC_clock', cx = x0 + 8, cy = y0 + 5, cw = w - 16, ch = 52;
+  items[cid] = { id: cid, type: 'svg-ext-own_ctrl-iframe', name: 'Jam', label: 'HtmlIframe',
+    property: { address: '/_widgets/clock.html', variableId: '', events: [] } };
+  svg.push(`<g id="${cid}" type="svg-ext-own_ctrl-iframe" style="pointer-events:none" fill="#ffffff" stroke="#000000" stroke-width="1" font-size="12" font-family="sans-serif" text-anchor="right" xml:space="preserve">` +
+    `<rect x="${cx}" y="${cy}" width="${cw}" height="${ch}" stroke-width="0" fill="#f4f7fa" id="svg_${cid}"/>` +
+    `<foreignObject x="${cx}" y="${cy}" height="${ch}" width="${cw}" id="H-${cid}"><div id="D-${cid}" style="width:100%;height:100%;"></div></foreignObject></g>`);
+  const LX = x0 + 20, IX = x0 + 190, TX = x0 + 214;
+  const rowY = [y0 + 84, y0 + 130, y0 + 176];
+  [0, 1, 2].forEach(i => svg.push(`<line x1="${x0 + (i ? 12 : 0)}" y1="${y0 + 61 + 46 * i}" x2="${x0 + w - (i ? 12 : 0)}" y2="${y0 + 61 + 46 * i}" stroke="${i ? C.line : '#b9c7d3'}" stroke-width="1" id="st_div${i}"/>`));
+  // PLC
+  text(LX, rowY[0] + 6, 'PLC M221', 16, C.txt, 'start', 'bold');
+  lamp('LMP_plc_conn', IX, rowY[0], connTagId, [
+    { type: 'range', min: '0', max: '0', color: C.red }, { type: 'range', min: '3', max: '3', color: C.amber },
+    { type: 'range', min: '5', max: '5', color: '#3ecf6e' }], C.red, SERVER_ID, 12);
+  stateText('TXT_plc_on', TX, rowY[0] + 8, connTagId, 'ONLINE', { color: C.green, size: 22, src: SERVER_ID, show: [5, 5], hide: [[0, 4]] });
+  stateText('TXT_plc_warn', TX, rowY[0] + 8, connTagId, 'GANGGUAN', { color: C.amber, size: 22, src: SERVER_ID, show: [1, 4], hide: [[0, 0], [5, 5]] });
+  stateText('TXT_plc_off', TX, rowY[0] + 8, connTagId, 'OFFLINE', { color: C.red, size: 22, src: SERVER_ID, show: [0, 0], hide: [[1, 5]] });
+  // MODE PANEL
+  text(LX, rowY[1] + 1, 'MODE PANEL', 16, C.txt, 'start', 'bold');
+  text(LX, rowY[1] + 17, 'LOCAL: START/STOP SCADA diabaikan', 10, C.dim);
+  lamp('LMP_mode', IX, rowY[1], 'mode_remote', [{ type: 'range', min: '0', max: '0', color: C.amber }, { type: 'range', min: '1', max: '1', color: '#35b7e8' }], C.off, PLC_ID, 12);
+  stateText('TXT_mode_rem', TX, rowY[1] + 8, 'mode_remote', 'REMOTE', { color: C.blue, size: 22 });
+  stateText('TXT_mode_loc', TX, rowY[1] + 8, 'mode_remote', 'LOCAL', { color: '#b8811d', size: 22, show: [0, 0], hide: [[1, 1]] });
+  // E-STOP (indikator saja, tidak bisa dioperasikan dari SCADA)
+  text(LX, rowY[2] + 1, 'E-STOP', 16, C.red, 'start', 'bold');
+  text(LX, rowY[2] + 17, 'indikator saja (reset di panel)', 10, C.dim);
+  svg.push(`<circle cx="${IX}" cy="${rowY[2]}" r="18" fill="#e8c64a" stroke="#b8941d" stroke-width="1" id="estop_ring"/>`);
+  lamp('LMP_estop', IX, rowY[2], 'mode_estop_ok', [{ type: 'range', min: '0', max: '0', color: '#e24b4a' }, { type: 'range', min: '1', max: '1', color: '#3ecf6e' }], C.off, PLC_ID, 12, '#7a8a96');
+  stateText('TXT_estop_ok', TX, rowY[2] + 8, 'mode_estop_ok', 'AMAN', { color: C.green, size: 22 });
+  stateText('TXT_estop_act', TX, rowY[2] + 8, 'mode_estop_ok', 'AKTIF', { color: C.red, size: 22, show: [0, 0], hide: [[1, 1]] });
+}
+// ---- baris atas, kolom 3: ringkasan flowmeter
+{
+  const x0 = 14 + 2 * 452, y0 = 14, w = 440, h = 200, cx = x0 + w / 2;
+  panel(x0, y0, w, h, 'FLOWMETER', '(MV145 · rata-rata 15 menit)');
+  lamp('LMP_flow_sum_comm', x0 + 22, y0 + 48, 'flow_comm_ok', onOff('#3ecf6e', C.red), C.red, PLC_ID, 6);
+  text(x0 + 34, y0 + 53, 'COMM', 11, C.dim);
+  text(cx, y0 + 70, 'FLOW', 14, C.txt, 'middle');
+  value('VAL_flow_sum_lps', cx + 30, y0 + 108, 'flow_lps', ' l/s', '##.##', 34, 'end');
+  text(cx, y0 + 142, 'TOTALIZER T+', 14, C.txt, 'middle');
+  value('VAL_flow_sum_tot', cx, y0 + 178, 'flow_tot_pos', '', '########', 28, 'middle');
+}
 
-// panel VSD: 3 di baris atas, 2 di bawah, flow di kanan bawah
-const PW = 440, PH = 350, GX = 450, Y1 = 95, Y2 = 460;
-const pos = [[40, Y1], [40 + GX, Y1], [40 + 2 * GX, Y1], [40, Y2], [40 + GX, Y2]];
+// ---- kartu pompa 3 x 2 + detail flowmeter
+const CW = 440, CH = 290, GX = 12 + CW, Y1 = 226, Y2 = Y1 + CH + 12;
+const pos = [[14, Y1], [14 + GX, Y1], [14 + 2 * GX, Y1], [14, Y2], [14 + GX, Y2]];
 const ROWS = [['freq', 'Frekuensi', ' Hz', '##.#'], ['ref_rb', 'Setpoint di drive', ' Hz', '##.#'], ['current', 'Arus', ' A', '##.#'],
   ['dc_bus', 'DC bus', ' V', '###'], ['vout', 'Tegangan output', ' V', '###']];
 VSD.forEach((v, i) => {
   const [x0, y0] = pos[i], p = `vsd${v.n}_`;
-  svg.push(`<rect x="${x0}" y="${y0}" width="${PW}" height="${PH}" rx="8" fill="#ffffff" stroke="#cfd8dc" stroke-width="1" id="panel_vsd${v.n}"/>`);
-  text(x0 + 18, y0 + 32, `VSD${v.n}`, 22, '#263238', 'start', 'bold');
-  text(x0 + 100, y0 + 32, `${v.type} - ID ${v.id}${v.future ? ' (belum terpasang)' : ''}`, 13, '#78909c');
-  const L = [['running', 'RUN', '#2e7d32'], ['fault', 'FAULT', '#c62828'], ['warning', 'WARN', '#f9a825'], ['comm_ok', 'COMM', '#2e7d32'], ['remote', 'REM', '#1565c0'], ['run_cmd', 'PLC Q', '#2e7d32']];
+  panel(x0, y0, CW, CH, `POMPA ${v.n}`, `(${v.type} · ID ${v.id})${v.future ? ' — BELUM TERPASANG' : ''}`);
+  pump(`pump${v.n}`, x0 + 10, y0 + 40, p + 'running', p + 'fault', !!v.future);
+  const L = [['running', 'RUN', '#3ecf6e'], ['fault', 'FAULT', '#e24b4a'], ['warning', 'WARN', '#f2b84b'], ['comm_ok', 'COMM', '#3ecf6e'], ['remote', 'REM', '#35b7e8'], ['run_cmd', 'PLC Q', '#3ecf6e']];
   L.forEach(([t, lbl, col], j) => {
-    const cx = x0 + 40 + j * 70;
-    lamp(`GSE_${p}${t}`, cx, y0 + 62, p + t, t === 'comm_ok' ? onOff(col, '#c62828') : onOff(col), t === 'comm_ok' ? '#c62828' : '#bdbdbd');
-    text(cx, y0 + 88, lbl, 11, '#546e7a', 'middle');
+    const cy = y0 + 50 + j * 20;
+    const comm = t === 'comm_ok' && !v.future;
+    lamp(`GSE_${p}${t}`, x0 + 136, cy, p + t, comm ? onOff(col, '#e24b4a') : onOff(col), comm ? '#e24b4a' : C.off);
+    text(x0 + 149, cy + 4, lbl, 12, C.txt);
   });
   ROWS.forEach(([t, lbl, unit, ph], k) => {
-    const y = y0 + 122 + k * 32;
-    text(x0 + 18, y, lbl, 14, '#37474f');
-    value(`VAL_${p}${t}`, x0 + 330, y + 3, p + t, unit, ph, 20);
+    const y = y0 + 58 + k * 25;
+    text(x0 + 205, y, lbl, 13, C.txt);
+    value(`VAL_${p}${t}`, x0 + 398, y + 2, p + t, unit, ph, 20);
   });
-  text(x0 + 18, y0 + 292, 'Set frekuensi (Hz)', 14, '#37474f');
-  input(`HXI_${p}sp`, x0 + 252, y0 + 274, 78, 26, p + 'setpoint');
-  text(x0 + 338, y0 + 292, 'Enter', 11, '#90a4ae');
-  button(`HXB_${p}start`, x0 + 18, y0 + 306, 110, 34, p + 'start', 'START', '#2e7d32');
-  button(`HXB_${p}stop`, x0 + 140, y0 + 306, 110, 34, p + 'stop', 'STOP', '#c62828');
-  text(x0 + 262, y0 + 328, 'hanya di mode REMOTE', 11, '#90a4ae');
+  text(x0 + 14, y0 + 184, 'Set frekuensi (Hz)', 13, C.txt);
+  input(`HXI_${p}sp`, x0 + 14, y0 + 192, 100, 32, p + 'setpoint');
+  text(x0 + 122, y0 + 213, 'Enter = kirim', 11, C.dim);
+  button(`HXB_${p}start`, x0 + 232, y0 + 190, 92, 36, p + 'start', 'START', '#2e8b3e');
+  button(`HXB_${p}stop`, x0 + 334, y0 + 190, 92, 36, p + 'stop', 'STOP', '#c23a36');
+  text(x0 + 278, y0 + 240, 'Hanya mode REMOTE', 10, C.dim, 'middle');
+  svg.push(`<line x1="${x0 + 12}" y1="${y0 + 250}" x2="${x0 + CW - 12}" y2="${y0 + 250}" stroke="${C.line}" stroke-width="1" id="sep_vsd${v.n}"/>`);
+  text(x0 + 14, y0 + 274, 'Alarm:', 12, C.dim);
+  alarmText(`ALM_${p}fault`, x0 + 62, y0 + 274, p + 'fault', 'TRIP / FAULT');
+  alarmText(`ALM_${p}comm`, x0 + 170, y0 + 274, p + 'comm_lost', 'KOMUNIKASI PUTUS', '#e65100');
+  alarmText(`ALM_${p}warn`, x0 + 335, y0 + 274, p + 'warning', 'WARNING', '#b8811d');
 });
-
-// panel flow
 {
-  const x0 = 40 + 2 * GX, y0 = Y2;
-  svg.push(`<rect x="${x0}" y="${y0}" width="${PW}" height="${PH}" rx="8" fill="#ffffff" stroke="#cfd8dc" stroke-width="1" id="panel_flow"/>`);
-  text(x0 + 18, y0 + 32, 'FLOW', 22, '#263238', 'start', 'bold');
-  text(x0 + 100, y0 + 32, 'ISOIL MV145 - ID 4', 13, '#78909c');
-  const L = [['flow_comm_ok', 'COMM', '#2e7d32', true], ['flow_pipe_empty', 'KOSONG', '#f9a825'], ['flow_coil_err', 'COIL ERR', '#c62828'], ['flow_min', 'MIN', '#f9a825'], ['flow_max', 'MAX', '#f9a825']];
+  const x0 = 14 + 2 * GX, y0 = Y2;
+  panel(x0, y0, CW, CH, 'FLOWMETER', '(ISOMAG MV145 · ID 4) — DETAIL');
+  const L = [['flow_comm_ok', 'COMM', '#3ecf6e', true], ['flow_pipe_empty', 'PIPA KOSONG', '#f2b84b'], ['flow_coil_err', 'COIL ERR', '#e24b4a'], ['flow_min', 'MIN', '#f2b84b'], ['flow_max', 'MAX', '#f2b84b']];
   L.forEach(([t, lbl, col, red], j) => {
-    const cx = x0 + 40 + j * 80;
-    lamp(`GSE_${t}`, cx, y0 + 62, t, red ? onOff(col, '#c62828') : onOff(col), red ? '#c62828' : '#bdbdbd');
-    text(cx, y0 + 88, lbl, 11, '#546e7a', 'middle');
+    const cy = y0 + 52 + j * 22;
+    lamp(`GSE_${t}`, x0 + 22, cy, t, red ? onOff(col, '#e24b4a') : onOff(col), red ? '#e24b4a' : C.off);
+    text(x0 + 35, cy + 4, lbl, 12, C.txt);
   });
-  const R = [['flow', 'Flow (unit di alat)', '', '##.##'], ['flow_lps', 'Flow', ' l/s', '##.##'], ['flow_pct', 'Flow % skala', ' %', '##.#'],
-    ['flow_vel', 'Kecepatan', ' m/s', '#.##'], ['flow_tot_pos', 'Totalizer T+', '', '########'], ['flow_tot_neg', 'Totalizer T-', '', '########'], ['flow_batt', 'Baterai', ' %', '###']];
+  const R = [['flow', 'Flow (unit alat)', '', '##.##'], ['flow_lps', 'Flow', ' l/s', '##.##'], ['flow_pct', 'Flow % skala', ' %', '##.#'],
+    ['flow_vel', 'Kecepatan', ' m/s', '#.##'], ['flow_tot_pos', 'Totalizer T+', '', '########'], ['flow_tot_neg', 'Totalizer T−', '', '########'], ['flow_batt', 'Baterai', ' %', '###']];
   R.forEach(([t, lbl, unit, ph], k) => {
-    const y = y0 + 122 + k * 30;
-    text(x0 + 18, y, lbl, 14, '#37474f');
-    value(`VAL_${t}`, x0 + 400, y + 3, t, unit, ph, 18);
+    const y = y0 + 56 + k * 26;
+    text(x0 + 150, y, lbl, 13, C.txt);
+    value(`VAL_${t}`, x0 + 392, y + 2, t, unit, ph, 18);
   });
+  svg.push(`<line x1="${x0 + 12}" y1="${y0 + 250}" x2="${x0 + CW - 12}" y2="${y0 + 250}" stroke="${C.line}" stroke-width="1" id="sep_flow"/>`);
+  text(x0 + 14, y0 + 274, 'Alarm:', 12, C.dim);
+  alarmText('ALM_flow_comm', x0 + 62, y0 + 274, 'flow_comm_lost', 'KOMUNIKASI PUTUS', '#e65100');
+  alarmText('ALM_flow_empty', x0 + 222, y0 + 274, 'flow_pipe_empty', 'PIPA KOSONG', '#b8811d');
+  alarmText('ALM_flow_coil', x0 + 335, y0 + 274, 'flow_coil_err', 'COIL ERR');
 }
+
 
 // stempel revisi (hash isi sebelum stempel ditambahkan; stabil antar-generate)
 const revSrc = JSON.stringify({ items, svg: svg.join(''), tags: Object.keys(plcTags).sort(), alarms: alarms.map(a => a.name) });
 const REV = crypto.createHash('sha1').update(revSrc, 'utf8').digest('hex').slice(0, 8);
-text(W - 16, 24, `rev ${REV} (PLC)`, 11, '#b0bec5', 'end');
+text(W - 16, H - 3, `rev ${REV} (PLC)`, 10, '#8a9aa8', 'end');
 svg.push('</svg>');
 
-const view = { id: 'v_scada_mojokerto', name: 'Overview', type: 'svg', profile: { width: W, height: H, bkcolor: '#f4f6f8ff' },
+const view = { id: 'v_scada_mojokerto', name: 'Overview', type: 'svg', profile: { width: W, height: H, bkcolor: '#dfe6ecff' },
   items, variables: {}, svgcontent: svg.join(''), property: { events: [] } };
 const project = {
   version: '1.01', name: 'SCADA Mojokerto (PLC)', server: serverDevice,
   hmi: { layout: { start: view.id, navigation: { mode: 'fix', type: 'inline', items: [{ icon: 'dashboard', view: view.id, link: '', text: 'Overview' }] },
-    header: { title: 'SCADA Mojokerto', alarms: 'modeNone', infos: 'modeNone' }, showdev: true, inputdialog: 'false', hidenavigation: false, theme: '' },
+    header: { title: 'SPAM Mojolagres — Intake Pumps Online Control', alarms: 'fix', infos: 'hide', bkcolor: '#16324a', fgcolor: '#ffffff', height: 46, fontSize: 16, dateTimeDisplay: 'dd/MM/yyyy HH:mm:ss' }, showdev: true, inputdialog: 'false', hidenavigation: false, theme: '' },
     views: [view] },
   devices, charts: [], graphs: [], alarms, recipes: [], notifications: [], scripts: [], reports: [], texts: [], mapsLocations: [],
 };

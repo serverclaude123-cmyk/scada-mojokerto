@@ -90,6 +90,14 @@ Pin dari silkscreen board (belum dikonfirmasi ke dokumentasi vendor, tidak ada d
 - Modbus Poll (Windows) alamat zero-based; jangan centang "PLC Addresses (Base 1)".
 
 ## Status (ubah tiap sesi)
+- **4 Des 2026 (PC#2):** PLC rev13 terpasang & stabil (4 VSD OK). FUXA rev b06576f9: tampilan terang, nama
+  **SPAM Mojolagres**, logo, jam/tanggal, EVENT LOG (`fuxa/widgets/event-log.html` dari historian, tanpa alarm
+  COMM), viewer PC#1 pindah alamat LAN/Tailscale otomatis — file siap, pemuatan di FUXA produksi oleh user.
+  Flow meter MV145 (baterai saja) **terbaca** 14:33 setelah SPD Helox di jalur RS485 dilepas, tapi saat satu bus
+  dengan 4 VSD ia membuat semua VSD timeout -> MV145 DILEPAS dari bus. PLC rev14 (baca flow tiap 15 menit via
+  trigger sisi naik `%M130`) compile OK & di-download; **rev15** = rev14 dengan `R %M91` (flow off) siap compile.
+  Rencana: MV145 dibaca ESP32 Ethernet sendiri (MQTT), lalu device flow dihapus dari IOScanner.
+  Git portable di PC#2: `C:\Tools\PortableGit\cmd\git.exe`, clone di `C:\Users\Admin\claude\repo-scada-mojokerto`.
 - [x] **Migrasi server PC#1 → PC#2 SELESAI** (23 Nov 2026). PC#2 statis 192.168.1.10, Mosquitto 2.1.4
       service listen 0.0.0.0:1883, FUXA 1.3.5 (Node v22.23.4) task SYSTEM listen 0.0.0.0:1881.
       Terverifikasi: ESP32 192.168.1.50 connect ke broker, FUXA connect ke broker (localhost) dan
@@ -101,8 +109,8 @@ Pin dari silkscreen board (belum dikonfirmasi ke dokumentasi vendor, tidak ada d
   Modbus RTU di SL1 (IOScanner) untuk 4× ACS580 + ISOIL MV145 flow meter + ACS550, 19200 8N1,
   start/stop hardwired, fault via status word, comm loss = Last speed.
   Rencana: `docs/rs485-bus-plc-master.md`. Program + commissioning: `docs/plc-program-m221.md`.
-  Urutan slave mengikuti proyek user: ID1 VSD1 ACS550, ID2 VSD2, ID3 VSD3 (belum terpasang,
-  `%M90`), ID4 flow MV145, ID5 VSD4, ID6 VSD5. Proyek PLC `plc/mojokerto-rev7.smbp` dibuat oleh
+  Urutan slave mengikuti proyek user: ID1 VSD1 ACS550, ID2 VSD2 **ACS550** (dikoreksi 2 Des 2026, rev9), ID3 VSD3 (belum terpasang,
+  `%M90`), ID4 flow MV145, ID5 VSD4 **ACS550** (dikoreksi 2 Des 2026, rev10), ID6 VSD5 ACS580. Proyek PLC `plc/mojokerto-rev12.smbp` dibuat oleh
   `plc/build_mojokerto_rev1.ps1` (di PC#2: `C:\Users\Admin\claude\`) — **compile tanpa error** (23 Nov 2026), belum
   di-download / diuji. Selector LOCAL/REMOTE + PB ON/OFF panel ada di `%I0.0`–`%I0.11`.
 - [x] **PLC M221 membaca VSD1 ACS550 lewat RS485** (24 Nov 2026, rev6): status IOScanner 2, semua channel 0.
@@ -110,7 +118,7 @@ Pin dari silkscreen board (belum dikonfirmasi ke dokumentasi vendor, tidak ada d
   interruption occurs, the IOScanner stops") -> rev5/6 reset `%S110` tiap 15 s. `LDR` pada bit sistem
   (`%S6`) ditolak compiler. Polarization SL1 bawaan tetap 4,7 kΩ (abu-abu, tidak bisa diubah).
 - **FUXA untuk arsitektur PLC** (23 Nov 2026): `fuxa/scada-mojokerto-plc.fuxap` dari `fuxa/make_project_plc.js`
-  (Node). **TERPASANG di FUXA produksi 24 Nov 2026** (rev `ff677152 (PLC)`), PLC menjalankan rev7.
+  (Node). **TERPASANG di FUXA produksi 24 Nov 2026** (rev `ff677152 (PLC)`), PLC menjalankan rev7 (rev8 siap: COMM_OK debounce 3 s). FUXA rev f9a03a0d: teks alarm per panel (TRIP/KOMUNIKASI PUTUS/WARNING), belum dipasang.
   Terbukti live: VSD1 COMM/REM, DC bus 266 V, setpoint dari FUXA ditulis ke drive (25 Hz -> par 0111 benar),
   VSD2/4/5 COMM merah (belum terpasang). Device MQTT dihapus dari FUXA; ESP32 dipensiunkan.
   Backup proyek lama: Desktop PC#2 `fuxa-produksi-backup-20261124-1055.fuxap` (berisi password broker, JANGAN di-commit).

@@ -67,6 +67,24 @@ mengecek `/api/version` tiap 3 detik; 2x gagal -> layar diabu-abukan + spanduk m
 sendiri. Diuji dengan server palsu (mati -> spanduk muncul ±6 detik, hidup -> pulih) dan dengan
 FUXA asli PC#2. Supaya jalan tanpa ada yang login, PC#1 perlu auto-login Windows (`netplwiz`).
 
+## PC#2 hidup sendiri setelah listrik PLN kembali
+
+Motherboard PC#2: **ITX-H81D V4.0, AMI BIOS 4.6.5** (dibaca dari WMI, 26 Nov 2026).
+Menyalakan PC setelah listrik kembali **hanya bisa dari BIOS**, tidak dari Windows:
+1. Nyalakan PC, tekan **Del** berulang saat logo muncul (sebagian board: **F2**).
+2. Cari **Restore AC Power Loss** (nama lain: *AC Power Loss*, *Power On After Power Fail*,
+   *State After G3*). Pada AMI Aptio board H81 biasanya di
+   **Chipset → PCH-IO Configuration**, atau **Advanced → Power Management / APM Configuration**.
+3. Set **Power On** (bukan *Power Off* / *Last State*), lalu **F10 → Save & Exit**.
+4. Uji: matikan dari stopkontak/MCB (bukan Shut down), tunggu 10 s, nyalakan lagi -> PC harus menyala sendiri.
+   (Pada *State After G3*: pilih **S0 State** = menyala.)
+
+Setelah Windows naik, semua server hidup sendiri tanpa login — terbukti 26 Nov 2026 (boot 10:30:53,
+FUXA `started` 10:31:12): Mosquitto service Automatic, Tailscale service Automatic, FUXA task SYSTEM.
+Fast Startup sudah mati (`HiberbootEnabled = 0`). Sleep dan hibernate **Never** (diset 26 Nov 2026 lewat
+`powercfg /change standby-timeout-ac 0` dan `hibernate-timeout-ac 0`; dulu sleep 30 menit).
+UPS kecil tetap disarankan: PC yang mati mendadak bisa merusak data FUXA/Windows.
+
 ## Rollback (kalau PC#2 bermasalah)
 
 1. PC#2: `Stop-ScheduledTask FUXA; Stop-Service mosquitto`, kembalikan Ethernet ke DHCP.

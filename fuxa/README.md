@@ -10,11 +10,11 @@ FUXA cukup bicara ke PLC (Modbus TCP 192.168.1.113). Proyek baru:
 | File | `fuxa/scada-mojokerto-plc.fuxap` |
 | Generator | `fuxa/make_project_plc.js` (Node; Python tidak ada di PC#2) |
 | Jalankan | `C:\Tools\node-v22.23.4-win-x64\node.exe fuxa\make_project_plc.js` |
-| Isi | 1 device `PLC M221` (107 tag), 85 elemen, 14 alarm, rev `ff677152` |
+| Isi | 1 device `PLC M221` (107 tag), 103 elemen, 14 alarm, rev `8329051a` (teks alarm per panel: elemen Value tanpa variabel, action show/hide dari bit alarm) |
 | Peta alamat | `docs/plc-program-m221.md` §3 — dicek otomatis: 107/107 tag = simbol/word di PLC rev4 |
 
 Device MQTT **tidak ada** lagi → tidak ada kredensial broker yang bisa terhapus saat import.
-Id device tetap `plc-m221`. Panel: VSD1 (ACS550, ID1), VSD2, VSD3 (belum terpasang), VSD4, VSD5,
+Id device tetap `plc-m221`. Panel: VSD1 (ACS550, ID1), VSD2 (ACS550, ID2), VSD3 (belum terpasang), VSD4 (ACS550, ID5), VSD5,
 FLOW. Tiap VSD: lampu RUN/FAULT/WARN/COMM/REM/PLC Q, frekuensi, setpoint di drive, arus, DC bus,
 Vout, isian setpoint (**diketik dalam Hz**, tag `divisor` 10 → PLC menerima Hz×10), START/STOP
 momentary. Header: koneksi PLC, mode panel (`%M30` hijau REMOTE / kuning LOCAL), e-stop.
@@ -35,7 +35,7 @@ Yang belum pasti, dicek saat commissioning:
    klik **ikon disket di pojok kiri atas** → *Save Project As...* (bukan ☰ di layar view).
 2. Ikon disket yang sama → **Open Project** → pilih `scada-mojokerto-plc.fuxap`.
    Lupa password admin: `deploy/reset-fuxa-login.ps1` (Administrator) → login bawaan admin / 123456.
-3. Pojok kanan atas harus `rev ff677152 (PLC)`.
+3. Pojok kanan atas harus `rev 8329051a (PLC)`.
 4. PC#1 (viewer) tidak perlu diubah: pembungkus `/_widgets/scada-viewer.html` tetap memuat FUXA.
 5. Broker Mosquitto boleh tetap jalan; tidak dipakai FUXA lagi. HP lihat FUXA lewat browser/Tailscale.
 
@@ -294,3 +294,11 @@ Semua bertipe `raw` (payload angka/teks biasa, bukan JSON), `address` = topik pe
 Alarm "gateway offline" belum dibuat: `gw_status` berisi teks (`online`/`offline`),
 sedangkan alarm FUXA membandingkan angka. Praktisnya kedua alarm comm-lost sudah
 menutupi kasus gateway mati.
+
+## Event log (panel kiri atas, 4 Des 2026)
+Widget `widgets/event-log.html` ditampilkan lewat iframe (alamat relatif `/_widgets/event-log.html`).
+Salin ke `C:\ProgramData\fuxa\_widgets\event-log.html` di PC#2 (sudah dilakukan 4 Des 2026).
+Isinya dari historian FUXA (`/api/daq`): RUN/STOP, TRIP/fault reset, drive REMOTE/LOCAL, mode panel,
+E-STOP, perubahan setpoint -- 24 jam terakhir, refresh tiap 10 s. Alarm komunikasi sengaja tidak
+ditampilkan; perubahan RUN/FAULT/REM saat `vsdN_comm_ok` = 0 disaring (status word 0 saat RS485 putus).
+Tag sumber harus DAQ aktif (`logged = true` di `make_project_plc.js`).
