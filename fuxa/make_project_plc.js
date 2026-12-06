@@ -68,19 +68,35 @@ for (const v of VSD) {
   word(p + 'ios_stat', 1600 + [0, 0, 1, 2, 4, 5][n], 'Int16');
 }
 coil('mode_remote', 30, true); coil('mode_estop_ok', 31, true);   // DAQ: sumber event log
-coil('flow_comm_ok', 65); coil('flow_comm_lost', 75);
-coil('flow_pipe_empty', 80); coil('flow_coil_err', 81); coil('flow_min', 82); coil('flow_max', 83);
 coil('vsd3_installed', 90);
 word('sp_min', 990, 'Int16', 10, 1); word('sp_max', 991, 'Int16', 10, 1);
-word('flow', 1100, 'Float32' + WORD_ORDER, 1, 2, true);
-word('flow_lps', 1102, 'Float32' + WORD_ORDER, 1, 2, true);
-word('flow_pct', 1104, 'Float32' + WORD_ORDER, 1, 1);
-word('flow_vel', 1106, 'Float32' + WORD_ORDER, 1, 2);
-word('flow_tot_pos', 1108, 'UInt32' + WORD_ORDER, TOT_DIVISOR, 0, true);
-word('flow_tot_neg', 1110, 'UInt32' + WORD_ORDER, TOT_DIVISOR, 0);
-word('flow_tp_info', 1112, 'UInt16'); word('flow_flags12', 1114, 'UInt16');
-word('flow_alarms', 1115, 'UInt16'); word('flow_batt', 1116, 'UInt16');
-word('flow_ios_stat', 1603, 'Int16');
+
+// ---------------------------------------------------------------- flow meter lewat ESP32 (6 Des 2026)
+// MV145 di bus RS485 PLC membuat semua VSD timeout (4 Des 2026) -> MV145 dibaca ESP32 KhursLabs
+// sendiri (firmware-flow/), FUXA membaca ESP32 lewat Modbus TCP. Peta register: firmware-flow/README.md.
+// 32-bit: word rendah dulu ('...MLE'), sama dengan %MF M221. Tag id tetap sama -> view tidak berubah.
+const FLOW_DEV = 'Flow ESP32';
+const FLOW_ID = 'flow-esp32';
+const FLOW_ADDR = '192.168.1.50:502';
+const flowTags = {};
+function ftag(id, reg, type, divisor = 1, fmt = 0, logged = false) {
+  flowTags[id] = { id, name: id, label: id, type, memaddress: HOLDING, address: String(reg + 1),
+    divisor, format: fmt, daq: daq(logged), init: '', options: {} };
+}
+ftag('flow_lps', 0, 'Float32MLE', 1, 2, true);
+ftag('flow_pct', 2, 'Float32MLE', 1, 1);
+ftag('flow_vel', 4, 'Float32MLE', 1, 2);
+ftag('flow', 6, 'Float32MLE', 1, 2, true);
+ftag('flow_tot_pos', 8, 'UInt32MLE', TOT_DIVISOR, 0, true);
+ftag('flow_tp_info', 10, 'UInt16');
+ftag('flow_tot_neg', 11, 'UInt32MLE', TOT_DIVISOR, 0);
+ftag('flow_flags12', 14, 'UInt16'); ftag('flow_batt', 15, 'UInt16'); ftag('flow_alarms', 16, 'UInt16');
+ftag('flow_comm_ok', 17, 'Int16'); ftag('flow_comm_lost', 18, 'Int16');
+ftag('flow_pipe_empty', 19, 'Int16'); ftag('flow_coil_err', 20, 'Int16');
+ftag('flow_min', 21, 'Int16'); ftag('flow_max', 22, 'Int16');
+ftag('flow_age_s', 23, 'UInt16'); ftag('flow_ok_count', 24, 'UInt16'); ftag('flow_err_count', 25, 'UInt16');
+ftag('flow_last_err', 26, 'UInt16'); ftag('flow_period_s', 27, 'UInt16');
+const srcOf = (variableId) => (flowTags[variableId] ? FLOW_ID : PLC_ID);
 
 const devices = {
   [PLC_DEV]: {
@@ -88,18 +104,25 @@ const devices = {
     property: { address: PLC_ADDR, slaveid: PLC_SLAVE, connectionOption: 'TcpPort', options: '', delay: 20 },
     tags: plcTags,
   },
+  [FLOW_DEV]: {
+    id: FLOW_ID, name: FLOW_DEV, enabled: true, type: 'ModbusTCP', polling: 5000,
+    property: { address: FLOW_ADDR, slaveid: '1', connectionOption: 'TcpPort', options: '', delay: 20 },
+    tags: flowTags,
+  },
 };
 
 // ---------------------------------------------------------------- Fuxa Server (status koneksi)
 const SERVER_ID = '0';
 const connTagId = 't_conn_' + PLC_ID;
+const flowConnTagId = 't_conn_' + FLOW_ID;
+const connTag = (id, devName, devId) => ({
+  id, name: `${devName} Connection Status`, label: `${devName} Connection Status`, value: '',
+  type: 'number', memaddress: devId, daq: { enabled: false, interval: 60, changed: false, restored: false },
+  init: '', sysType: 1,
+});
 const serverDevice = {
   name: 'Fuxa Server', id: SERVER_ID, type: 'FuxaServer', property: {}, polling: 1000, enabled: true,
-  tags: { [connTagId]: {
-    id: connTagId, name: `${PLC_DEV} Connection Status`, label: `${PLC_DEV} Connection Status`, value: '',
-    type: 'number', memaddress: PLC_ID, daq: { enabled: false, interval: 60, changed: false, restored: false },
-    init: '', sysType: 1,
-  } },
+  tags: { [connTagId]: connTag(connTagId, PLC_DEV, PLC_ID), [flowConnTagId]: connTag(flowConnTagId, FLOW_DEV, FLOW_ID) },
 };
 
 // ---------------------------------------------------------------- alarm
@@ -114,7 +137,8 @@ for (const v of VSD) {
   alarms.push(alarm(`AL_VSD${v.n}_FAULT`, `vsd${v.n}_fault`, `VSD${v.n} TRIPPED (fault)`, 'highhigh', 1, 1, 'VSD', '#d32f2f'));
   alarms.push(alarm(`AL_VSD${v.n}_COMM`, `vsd${v.n}_comm_lost`, `VSD${v.n} komunikasi RS485 putus (drive Last speed)`, 'high', 1, 1, 'VSD', '#f57c00'));
 }
-alarms.push(alarm('AL_FLOW_COMM', 'flow_comm_lost', 'Flow meter komunikasi RS485 putus', 'high', 1, 1, 'FLOW', '#f57c00'));
+alarms.push(alarm('AL_FLOW_COMM', 'flow_comm_lost', 'Flow meter tidak menjawab ESP32 (RS485)', 'high', 1, 1, 'FLOW', '#f57c00'));
+alarms.push(alarm('AL_FLOW_GW', flowConnTagId, 'Gateway flow ESP32 (192.168.1.50) tidak terhubung', 'high', 0, 0, 'FLOW', '#f57c00'));
 alarms.push(alarm('AL_FLOW_EMPTY', 'flow_pipe_empty', 'Flow meter: pipa kosong', 'high', 1, 1, 'FLOW', '#f57c00'));
 alarms.push(alarm('AL_FLOW_COIL', 'flow_coil_err', 'Flow meter: coil excitation error', 'highhigh', 1, 1, 'FLOW', '#d32f2f'));
 alarms.push(alarm('AL_ESTOP', 'mode_estop_ok', 'E-STOP panel aktif', 'highhigh', 0, 0, 'PANEL', '#d32f2f'));
@@ -132,14 +156,14 @@ function text(x, y, s, size = 16, color = C.txt, anchor = 'start', weight = 'nor
 }
 function value(id, x, y, variableId, unit, placeholder = '##.#', size = 22, anchor = 'end') {
   items[id] = { id, type: 'svg-ext-value', name: variableId, label: 'Value',
-    property: prop(variableId, PLC_ID, { ranges: [] }) };
+    property: prop(variableId, srcOf(variableId), { ranges: [] }) };
   // satuan sebagai teks statis (range 'unit' tidak tampil di FUXA 1.3.5)
   if (unit) text(anchor === 'end' ? x + 5 : x, anchor === 'end' ? y : y + size * 0.75, unit.trim(), Math.round(size * 0.62), C.txt, 'start');
   svg.push(`<g id="${id}" type="svg-ext-value" text-anchor="${anchor}" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" fill="none" stroke-width="0">` +
     `<text id="${id}_t" x="${x}" y="${y}" text-anchor="${anchor}" font-family="Segoe UI, Arial, sans-serif" font-size="${size}" font-weight="bold" fill="${C.ink}" stroke-width="0" xml:space="preserve">${placeholder}</text></g>`);
 }
 // semaphore: satu ellipse yang warnanya diatur range nilai tag
-function lamp(id, cx, cy, variableId, ranges, defColor, src = PLC_ID, r = 7, stroke = '#8a9aa8') {
+function lamp(id, cx, cy, variableId, ranges, defColor, src = srcOf(variableId), r = 7, stroke = '#8a9aa8') {
   items[id] = { id, type: 'svg-ext-gauge_semaphore', name: variableId, label: 'HtmlSemaphore', property: prop(variableId, src, { ranges }) };
   svg.push(`<g id="${id}" type="svg-ext-gauge_semaphore" font-family="sans-serif" font-size="14">` +
     `<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r}" fill="${defColor}" stroke="${stroke}" stroke-width="${stroke === 'none' ? 0 : 1}" id="${id}_e"/></g>`);
@@ -148,7 +172,7 @@ const onOff = (on, off = C.off) => [{ type: 'range', min: '0', max: '0', color: 
 // Teks statis yang tampil/sembunyi menurut nilai tag (svg-ext-value tanpa variabel utama,
 // digerakkan action show/hide -- format FUXA 1.3.5). Awalnya display:none.
 // show = [min,max] rentang tampil; hide = daftar rentang sembunyi.
-function stateText(id, x, y, variableId, label, { color = '#c62828', size = 14, anchor = 'start', src = PLC_ID, show = [1, 1], hide = [[0, 0]] } = {}) {
+function stateText(id, x, y, variableId, label, { color = '#c62828', size = 14, anchor = 'start', src = srcOf(variableId), show = [1, 1], hide = [[0, 0]] } = {}) {
   const act = (type, [min, max]) => ({ type, variableId, range: { min, max }, options: {} });
   items[id] = { id, type: 'svg-ext-value', name: label, label: 'Value',
     property: prop('', src, { ranges: [], actions: [...hide.map(h => act('hide', h)), act('show', show)] }) };
@@ -276,8 +300,13 @@ function pump(idp, x, y, runTag, faultTag, dim) {
 {
   const x0 = 14 + 2 * 452, y0 = 14, w = 440, h = 200, cx = x0 + w / 2;
   panel(x0, y0, w, h, 'FLOWMETER', '(MV145 · rata-rata 15 menit)');
-  lamp('LMP_flow_sum_comm', x0 + 22, y0 + 48, 'flow_comm_ok', onOff('#3ecf6e', C.red), C.red, PLC_ID, 6);
-  text(x0 + 34, y0 + 53, 'COMM', 11, C.dim);
+  lamp('LMP_flow_sum_gw', x0 + 22, y0 + 48, flowConnTagId, [{ type: 'range', min: '0', max: '2', color: C.red },
+    { type: 'range', min: '3', max: '4', color: C.amber }, { type: 'range', min: '5', max: '5', color: '#3ecf6e' }], C.red, SERVER_ID, 6);
+  text(x0 + 34, y0 + 53, 'ESP32', 11, C.dim);
+  lamp('LMP_flow_sum_comm', x0 + 92, y0 + 48, 'flow_comm_ok', onOff('#3ecf6e', C.red), C.red, FLOW_ID, 6);
+  text(x0 + 104, y0 + 53, 'MV145', 11, C.dim);
+  text(x0 + w - 80, y0 + 53, 'umur data', 11, C.dim, 'end');
+  value('VAL_flow_age', x0 + w - 28, y0 + 53, 'flow_age_s', ' s', '#####', 12, 'end');
   text(cx, y0 + 70, 'FLOW', 14, C.txt, 'middle');
   value('VAL_flow_sum_lps', cx + 30, y0 + 108, 'flow_lps', ' l/s', '##.##', 34, 'end');
   text(cx, y0 + 142, 'TOTALIZER T+', 14, C.txt, 'middle');
@@ -319,7 +348,7 @@ VSD.forEach((v, i) => {
 });
 {
   const x0 = 14 + 2 * GX, y0 = Y2;
-  panel(x0, y0, CW, CH, 'FLOWMETER', '(ISOMAG MV145 · ID 4) — DETAIL');
+  panel(x0, y0, CW, CH, 'FLOWMETER', '(MV145 ID 4 · via ESP32 192.168.1.50)');
   const L = [['flow_comm_ok', 'COMM', '#3ecf6e', true], ['flow_pipe_empty', 'PIPA KOSONG', '#f2b84b'], ['flow_coil_err', 'COIL ERR', '#e24b4a'], ['flow_min', 'MIN', '#f2b84b'], ['flow_max', 'MAX', '#f2b84b']];
   L.forEach(([t, lbl, col, red], j) => {
     const cy = y0 + 52 + j * 22;
@@ -342,7 +371,7 @@ VSD.forEach((v, i) => {
 
 
 // stempel revisi (hash isi sebelum stempel ditambahkan; stabil antar-generate)
-const revSrc = JSON.stringify({ items, svg: svg.join(''), tags: Object.keys(plcTags).sort(), alarms: alarms.map(a => a.name) });
+const revSrc = JSON.stringify({ items, svg: svg.join(''), tags: Object.keys(plcTags).sort(), flowTags: Object.keys(flowTags).sort(), alarms: alarms.map(a => a.name) });
 const REV = crypto.createHash('sha1').update(revSrc, 'utf8').digest('hex').slice(0, 8);
 text(W - 16, H - 3, `rev ${REV} (PLC)`, 10, '#8a9aa8', 'end');
 svg.push('</svg>');
@@ -360,7 +389,7 @@ const project = {
 const out = path.join(__dirname, 'scada-mojokerto-plc.fuxap');
 fs.writeFileSync(out, JSON.stringify(project, null, 1), 'utf8');
 console.log(out);
-console.log(`  tags   : ${Object.keys(plcTags).length} (PLC M221), 1 status koneksi`);
+console.log(`  tags   : ${Object.keys(plcTags).length} (PLC M221), ${Object.keys(flowTags).length} (Flow ESP32), 2 status koneksi`);
 console.log(`  alarms : ${alarms.length}`);
 console.log(`  gauges : ${Object.keys(items).length}`);
 console.log(`  rev    : ${REV}   <- harus sama dengan pojok kanan atas FUXA`);

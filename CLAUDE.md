@@ -90,6 +90,12 @@ Pin dari silkscreen board (belum dikonfirmasi ke dokumentasi vendor, tidak ada d
 - Modbus Poll (Windows) alamat zero-based; jangan centang "PLC Addresses (Base 1)".
 
 ## Status (ubah tiap sesi)
+- **6 Des 2026 (PC#2):** Gateway flow `firmware-flow/` (KhursLabs ESP32-S3, 192.168.1.50) DITULIS, **belum
+  di-compile** (PC#2 belum punya PlatformIO; PC#1 punya di `C:\pio`). Baca MV145 tiap 15 menit, server
+  Modbus TCP :502, peta register di `firmware-flow/README.md`. FUXA rev **b4d49a81**: tag flow pindah ke
+  device `Flow ESP32` (nama tag sama), lampu ESP32/MV145 + umur data, alarm `AL_FLOW_GW`; uji muat di
+  FUXA test OK, belum dipasang di produksi. Sisa: compile+flash, wiring (SPD RS485 tegangan rendah), PLC rev16
+  (hapus device flow dari IOScanner).
 - **4 Des 2026 (PC#2):** PLC rev13 terpasang & stabil (4 VSD OK). FUXA rev b06576f9: tampilan terang, nama
   **SPAM Mojolagres**, logo, jam/tanggal, EVENT LOG (`fuxa/widgets/event-log.html` dari historian, tanpa alarm
   COMM), viewer PC#1 pindah alamat LAN/Tailscale otomatis — file siap, pemuatan di FUXA produksi oleh user.
