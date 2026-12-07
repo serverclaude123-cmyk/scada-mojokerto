@@ -62,13 +62,31 @@ function ViewerProcs {
     Where-Object { $_.CommandLine -and $_.CommandLine.Contains($profileDir) })
 }
 
-# satu instance saja
+# satu instance saja. 8 Des 2026: instance lama yang masih menunggu server (mis. sejak login) tidak
+# boleh membuat klik shortcut diam saja -> instance lama dihentikan, yang baru jalan.
 $me = $PID
-$other = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
-  Where-Object { $_.ProcessId -ne $me -and $_.CommandLine -match 'buka-scada\.ps1' }
-if ($other) { Log 'sudah ada buka-scada lain yang jalan, keluar'; exit 0 }
+$other = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+  Where-Object { $_.ProcessId -ne $me -and $_.CommandLine -match 'buka-scada\.ps1' -and $_.CommandLine -notmatch '-Install' })
+foreach ($o in $other) { Log "hentikan buka-scada lama PID $($o.ProcessId)"; Stop-Process -Id $o.ProcessId -Force -ErrorAction SilentlyContinue }
 
-if ((ViewerProcs).Count -gt 0) { Log 'jendela SCADA sudah terbuka'; exit 0 }
+# 8 Des 2026: jendela FUXA tertutup tapi proses Edge profil viewer masih hidup di latar (Edge
+# "lanjutkan aplikasi latar belakang" / startup boost). Versi lama menganggap "sudah terbuka" dan keluar,
+# jadi shortcut tidak membuka apa-apa. Sekarang: hanya keluar kalau benar-benar ada JENDELA terlihat;
+# kalau prosesnya ada tanpa jendela -> dihentikan lalu dibuka ulang.
+$vp = ViewerProcs
+if ($vp.Count -gt 0) {
+  $ids = $vp | ForEach-Object { $_.ProcessId }
+  $win = @(Get-Process -Id $ids -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })
+  if ($win.Count -gt 0) {
+    Log 'jendela SCADA sudah terbuka -> dibawa ke depan'
+    Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);'
+    [void][W.U]::ShowWindow($win[0].MainWindowHandle, 9); [void][W.U]::SetForegroundWindow($win[0].MainWindowHandle)
+    exit 0
+  }
+  Log "proses Edge viewer tanpa jendela ($($ids.Count)) -> dihentikan, buka ulang"
+  Stop-Process -Id $ids -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 2
+}
 
 # --- 1. tunggu server; LAN dulu, lalu Tailscale --------------------------------------
 $candidates = @($LanUrl, $Url) | Where-Object { $_ }
