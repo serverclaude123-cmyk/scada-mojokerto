@@ -1,0 +1,55 @@
+# Firmware KhursLabs → flow meter MV145 (Modbus TCP untuk FUXA)
+
+Dipakai sejak 7 Des 2026. MV145 tidak lagi di bus RS485 PLC (membuat 4 VSD timeout, lapangan
+4 Des 2026). Sekarang:
+
+```
+MV145 (ID 4, 19200 8N1) --RS485--> KhursLabs ESP32-S3 --LAN, Modbus TCP :502--> FUXA (PC#2)
+```
+
+Board, pin RS485 (TX 15 / RX 16), W5500 (INT -1, 8 MHz) dan IP statis 192.168.1.50 sama dengan
+`firmware/` lama yang terbukti di board ini. Tidak ada MQTT, tidak ada `secrets.h`.
+
+## Build & flash
+```
+cd firmware-flow
+pio run                      # compile
+pio run -t upload            # flash lewat USB-C (COM3 di PC kantor)
+pio device monitor           # 115200
+```
+Compile bersih diuji 7 Des 2026 di arduino-esp32 4.0.0 (RAM 10,2 %, flash 46,1 %).
+**Belum pernah jalan di board.** Ingat backup flash dulu kalau isi board belum ada di repo
+(lihat CLAUDE.md, `esptool read_flash`).
+
+Log serial yang diharapkan:
+```
+[ETH] IP 192.168.1.50
+[TCP] Modbus TCP server di port 502
+[MV145] OK flow=180.25 l/s (...) T+=... batt=..% flags=0x....      <- +-20 s sesudah boot
+[NET] eth=UP link=yes ip=192.168.1.50 klien=1 req=... | [MV145] comm=1 umur=...s berikut=...s
+```
+`[MV145] GAGAL err=1` = tidak ada balasan (kabel A/B, ID, baud). `err=2` = CRC/format.
+`err=10x` = exception Modbus n dari alat.
+
+## Jadwal baca
+MV145 dicatu **baterai** → dibaca tiap **900 s** (`READ_PERIOD_S`), sama dengan PLC rev14.
+Nilai flow MV145 = rata-rata sejak pembacaan terakhir → debit rata-rata 15 menit. Gagal → coba
+lagi tiap 60 s. Kalau MV145 sudah dicatu 24 V, `READ_PERIOD_S` boleh diturunkan (mis. 10).
+
+## Peta register Modbus TCP (unit ID 1, FC03 = FC04, alamat 0-based)
+| Alamat | Isi |
+|---|---|
+| 0–36 | salinan mentah input register MV145 (alamat sama, word tinggi dulu). 2-3 flow %, 4-5 flow, 6-7 m/s, 8-9 T+, 10 T+ info, 14-15 T−, 20 flag 1/2, 27 baterai %, 34 jumlah alarm, 35-36 flow l/s |
+| 100 | COMM_OK (pembacaan terakhir sukses, umur < 2×900+120 s) |
+| 101 | COMM_LOST (sudah dicoba dan COMM_OK = 0) |
+| 102 / 103 | pipa kosong (flag 2 b0) / coil error (flag 2 b1) |
+| 104 / 105 | alarm MIN (flag 1 b7) / MAX (flag 1 b6) |
+| 106 / 107 | detik sejak baca sukses / detik ke baca berikutnya |
+| 108 / 109 / 110 | jumlah OK / jumlah gagal / kode error terakhir |
+| 111 / 112 | uptime menit / revisi firmware |
+
+Tulis ditolak (exception 01). Uji cepat dari PC#2 (Python + `pymodbus`, atau Modbus Poll:
+TCP 192.168.1.50:502, ID 1, FC03, alamat 0, jumlah 113).
+
+Catatan: selama satu pembacaan RS485 (maks ±6 s bila MV145 tidak menjawab) server TCP tidak
+dilayani; FUXA bisa melihat satu-dua polling timeout tiap 15 menit. Itu wajar.

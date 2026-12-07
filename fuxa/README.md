@@ -2,6 +2,16 @@
 
 ## ⚠ Arsitektur baru (23 Nov 2026): proyek PLC — `scada-mojokerto-plc.fuxap`
 
+> **7 Des 2026 — flow meter pindah dari PLC ke board KhursLabs.** Proyek sekarang punya **dua**
+> device Modbus TCP: `PLC M221` (192.168.1.113, VSD) dan `KhursLabs Flow` (id `khurs-flow`,
+> **192.168.1.50:502**, unit 1, polling 2 s) untuk semua tag `flow_*`. Peta register: `firmware-flow/README.md`.
+> Nama tag `flow_*` tidak berubah, tapi pindah device → riwayat DAQ flow lama (device PLC) tidak
+> tersambung dengan yang baru. Tag `flow_ios_stat` dihapus; baru: `flow_age_s`, `flow_next_s`,
+> `flow_err_count`, `flow_last_err`. Panel detail flow punya lampu **GATEWAY** (koneksi FUXA ke board)
+> selain **COMM** (board ke MV145). Alarm baru `AL_FLOW_GW` memakai tag status koneksi "Fuxa Server" —
+> belum pernah diuji apakah FUXA 1.3.5 memicu alarm dari tag sistem. Float/UInt32 sekarang tanpa
+> `MLE` (word tinggi dulu, seperti MV145). Rev layar: **`0fc71002`**.
+
 ESP32 + MQTT dipensiunkan. Semua data (5 VSD + flow meter) dibaca **PLC M221** lewat RS485 dan
 FUXA cukup bicara ke PLC (Modbus TCP 192.168.1.113). Proyek baru:
 

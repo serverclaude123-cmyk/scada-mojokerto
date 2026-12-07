@@ -4,6 +4,8 @@ firmware/include/secrets.h
 # build PlatformIO
 firmware/.pio/
 firmware/.vscode/
+firmware-flow/.pio/
+firmware-flow/.vscode/
 
 # manual vendor (besar, simpan terpisah)
 docs/manual/
