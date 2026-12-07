@@ -90,6 +90,14 @@ Pin dari silkscreen board (belum dikonfirmasi ke dokumentasi vendor, tidak ada d
 - Modbus Poll (Windows) alamat zero-based; jangan centang "PLC Addresses (Base 1)".
 
 ## Status (ubah tiap sesi)
+- **7 Des 2026: flow meter MV145 pindah dari PLC ke board KhursLabs** (MV145 punya RS485 sendiri).
+  Firmware baru `firmware-flow/` (Modbus RTU master ke MV145 ID 4 @19200, baca tiap 900 s karena baterai;
+  Modbus TCP server :502, IP 192.168.1.50, unit 1, peta register di `firmware-flow/README.md`) —
+  compile bersih di arduino-esp32 4.0.0, **belum di-flash / belum jalan di board**.
+  PLC **rev16** (`plc/mojokerto-rev16.smbp`): device flow dihapus dari IOScanner + semua rung/simbol flow,
+  VSD tidak berubah — **belum di-compile**. FUXA rev **`0fc71002`**: device kedua `KhursLabs Flow`
+  untuk semua tag `flow_*`, lampu GATEWAY + "Data terakhir" — belum diimport. Folder `firmware/` (ESP32
+  MQTT VSD) tetap sebagai riwayat; board yang sama sekarang dipakai `firmware-flow/`.
 - **4 Des 2026 (PC#2):** PLC rev13 terpasang & stabil (4 VSD OK). FUXA rev b06576f9: tampilan terang, nama
   **SPAM Mojolagres**, logo, jam/tanggal, EVENT LOG (`fuxa/widgets/event-log.html` dari historian, tanpa alarm
   COMM), viewer PC#1 pindah alamat LAN/Tailscale otomatis — file siap, pemuatan di FUXA produksi oleh user.
