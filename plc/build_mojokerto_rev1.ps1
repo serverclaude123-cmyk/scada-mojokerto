@@ -16,6 +16,8 @@ param(
   [int]$FlowTimeout = 10,    # rev14: response timeout flow meter, satuan 100 ms -> 1 s (VSD tetap $DevTimeout)
   [string]$FlowTrig = '%M130', # rev14: sisi naik bit ini memicu channel IOScanner flow (format contoh Schneider)
   [int]$LostSec = 5,         # rev13: COMM_OK baru padam kalau kondisi buruk >= 5 detik berturut-turut
+  [int]$FlowRemoved = 1,     # rev16 (8 Des 2026): 1 = device flow DIHAPUS dari IOScanner + semua rung flow dibuang.
+                             #        MV145 sekarang dibaca ESP32 KhursLabs (192.168.1.50) langsung oleh FUXA (Modbus TCP).
   [int]$FlowInstalled = 0    # rev15: 0 = flow meter DILEPAS dari bus (MV145 mengganggu VSD, 4 Des 15:07-15:11);
                              #        INIT me-reset %M91 -> tidak ada jadwal baca, reset, maupun alarm flow.
                              #        1 = INIT men-set %M91 (perilaku rev14).
@@ -67,6 +69,15 @@ $plan = @(
 )
 
 $io = $pd.HardwareConfiguration.Plc.SerialLineIoScannerConfiguration
+if ($FlowRemoved) {
+  # rev16: hapus device 3 (flowmeter, slave ID 4) + status device-nya; device lain tetap DeviceId 0,1,2,4,5
+  $plan = @($plan | Where-Object { $_.dev -ne 3 })
+  $fd = $io.Devices.SerialLineIoScannerDeviceEntity | Where-Object { $_.DeviceId -eq '3' }
+  if ($fd) { [void]$fd.ParentNode.RemoveChild($fd) }
+  $ds = $io.SelectSingleNode('RegisterDeviceStatusIoScanner')
+  foreach ($o in @($ds.RegisterIoScannerStatus | Where-Object { $_.Address -eq '%IWNS103' })) { [void]$ds.RemoveChild($o) }
+  $i = 0; foreach ($r in @($ds.RegisterIoScannerStatus)) { $r.Index = [string]$i; $i++ }
+}
 $rin = $io.SelectSingleNode('RegisterInputsIoScanner');  Clear-Node $rin
 $rout = $io.SelectSingleNode('RegisterOutputsIoScanner'); Clear-Node $rout
 $cst = $io.SelectSingleNode('RegisterInputsStatusIoScanner'); Clear-Node $cst
@@ -120,6 +131,15 @@ AddRung 'INIT' 'Cold start: batas setpoint default 0..50,0 Hz (x10)' @(
   $(if ($FlowInstalled) { Ln 'S     %M91' 'rev14: flow meter terpasang (dulu hilang tiap download/cold start)' }
     else { Ln 'R     %M91' 'rev15: flow meter dilepas dari bus RS485 (rencana: ESP32 Ethernet terpisah)' }),
   (Ln "[ %MW1612 := $($FlowPeriodSec - 20) ]" 'rev14: pembacaan flow pertama +-20 s sesudah start'))
+if ($FlowRemoved) {
+  $rungs.Clear()
+  AddRung 'INIT' 'Cold start: batas setpoint default 0..50,0 Hz (x10). rev16: bit flow lama dinolkan (flow lewat ESP32)' @(
+    (Ln 'LD    %S13' 'Siklus pertama setelah start'),
+    (Ln '[ %MW990 := 0 ]' 'SP_MIN Hz x10'),
+    (Ln '[ %MW991 := 500 ]' 'SP_MAX Hz x10'),
+    (Ln 'R     %M91' 'rev16: flow meter tidak lagi di PLC'), (Ln 'R     %M65'), (Ln 'R     %M75'), (Ln 'R     %M80'), (Ln 'R     %M81'),
+    (Ln 'R     %M82'), (Ln 'R     %M83'), (Ln 'R     %M117'), (Ln 'R     %M130'))
+}
 
 # --- salin IOScanner -> %MW raw (assignment saja; semua hitungan dari %MW)
 foreach ($v in $vsd) {
@@ -144,7 +164,7 @@ for ($i = 0; $i -lt 19; $i++) { $lines += ,@("[ %MW$($FLOWRAW + $i) := %IWN103.0
 for ($i = 0; $i -lt 10; $i++) { $lines += ,@("[ %MW$($FLOWRAW + 20 + $i) := %IWN103.1.$i ]", "MV145 reg 00$('{0:D2}' -f (27 + $i))") }
 $lines += ,@('[ %MW1603 := %IWNS103 ]', 'status device IOScanner flow')
 for ($c = 0; $c -lt 2; $c++) { $lines += ,@("[ %MW$(1660 + $c) := %IWNS103.$c ]", "status channel $c") }
-AddRung 'RAW_FLOW' 'Salin data IOScanner flow meter MV145 (slave ID 4) ke %MW1420' $lines
+if (-not $FlowRemoved) { AddRung 'RAW_FLOW' 'Salin data IOScanner flow meter MV145 (slave ID 4) ke %MW1420' $lines }
 
 # --- COMM_OK (%IWNS = 2: device ada dan ter-scan) + alarm comm lost
 $comm = @(@{b='%M60';w=1600;t='VSD1'},@{b='%M61';w=1601;t='VSD2'},@{b='%M62';w=1602;t='VSD3'},@{b='%M65';w=1603;t='FLOW'},@{b='%M63';w=1604;t='VSD4'},@{b='%M64';w=1605;t='VSD5'})
@@ -167,6 +187,7 @@ $rawSw = @{ VSD1 = 1302; VSD2 = 1342; VSD3 = 1382; VSD4 = 1462; VSD5 = 1502 }
 $chSt  = @{ VSD1 = 1630; VSD2 = 1640; VSD3 = 1650; FLOW = 1660; VSD4 = 1670; VSD5 = 1680 }
 $ci = 0
 foreach ($c in $comm) {
+  if ($FlowRemoved -and $c.t -eq 'FLOW') { $ci++; continue }   # rev16: $ci tetap naik supaya %M12x / %MW169x VSD tidak bergeser
   $cnt = 1620 + $ci; $ci++; $ch0 = $chSt[$c.t]
   # rev14: flow dibaca tiap 15 menit -> di antara pembacaan status channel bisa 0 atau -1 (tidak aktif).
   # Bukti data = totalizer T+ (reg 8-9) bukan nol; error -> channel "set to zero" -> T+ = 0 -> buruk.
@@ -216,8 +237,12 @@ AddRung 'SP_MIN_GUARD' 'SP_MIN negatif atau di atas SP_MAX -> 0' @(
 AddRung 'VSD_COMM_OK' 'Semua VSD TERPASANG komunikasi OK (VSD3 diabaikan bila %M90 = 0)' @(
   (Ln 'LD    %M60'), (Ln 'AND   %M61'), (Ln 'AND(  %M62'), (Ln 'ORN   %M90' 'VSD3_INSTALLED'), (Ln ')'), (Ln 'AND   %M63'), (Ln 'AND   %M64'),
   (Ln 'ST    %M115'))
+if ($FlowRemoved) {
+  AddRung 'ALL_COMM_OK' 'Semua device TERPASANG komunikasi OK (rev16: hanya VSD, flow lewat ESP32)' @((Ln 'LD    %M115'), (Ln 'ST    %M114'))
+} else {
 AddRung 'ALL_COMM_OK' 'Semua device TERPASANG komunikasi OK (flow diabaikan bila %M91 = 0)' @(
   (Ln 'LD    %M115'), (Ln 'AND(  %M65'), (Ln 'ORN   %M91' 'FLOW_INSTALLED'), (Ln ')'), (Ln 'ST    %M114'))
+}
 
 # rev5: AUTO-RETRY IOScanner. Help M221: "If a communication interruption occurs, the IOScanner stops"
 # -> device yang sekali gagal tidak di-scan lagi (terbukti di lapangan 24 Nov 2026: LED SL1 berkedip 4x
@@ -240,6 +265,7 @@ AddRung 'RETRY_RESET' 'IOScanner tidak operasional penuh -> reset IOScanner SL1 
 # membuat device flow berhenti di-scan -> 30 s sebelum pembacaan berikutnya minta reset IOScanner sekali
 # (%M117, hanya bila flow tidak OK). Reset dieksekusi bersama pulse retry %M111 (tiap $RetrySec s) supaya
 # pengaman RETRY_RESET_CLR tetap berlaku, jadi pasti selesai sebelum sisi naik $FlowTrig.
+if (-not $FlowRemoved) {
 AddRung 'FLOW_PERIOD_SEC' 'Hitung detik jadwal baca flow meter (hanya bila terpasang)' @(
   (Ln 'LD    %M113'), (Ln 'AND   %M91' 'FLOW_INSTALLED'), (Ln "AND   [ %MW1612 < 30000 ]"), (Ln '[ %MW1612 := %MW1612 + 1 ]'))
 AddRung 'FLOW_PRE_RESET_REQ' 'Flow tidak OK -> minta reset IOScanner, 30 s sebelum jadwal baca' @(
@@ -251,6 +277,7 @@ AddRung 'FLOW_TRIGGER' "Tiap $FlowPeriodSec detik: sisi naik $FlowTrig = baca fl
   (Ln "LD    [ %MW1612 >= $FlowPeriodSec ]"), (Ln "S     $FlowTrig"), (Ln '[ %MW1612 := 0 ]'))
 AddRung 'FLOW_TRIGGER_CLR' "Turunkan $FlowTrig 2 s kemudian (siap untuk sisi naik berikutnya)" @(
   (Ln "LD    $FlowTrig"), (Ln "AND   [ %MW1612 >= 2 ]"), (Ln "R     $FlowTrig"))
+}
 AddRung 'RETRY_RESET_CLR' 'Pengaman: kalau sistem belum menurunkan %S110 setelah 3 s, turunkan' @(
   (Ln 'LD    %S110'), (Ln 'AND   [ %MW1610 >= 3 ]'), (Ln 'R     %S110'))
 AddRung 'COMM_LOST' 'Alarm komunikasi putus (FUXA). VSD3 hanya bila %M90 = 1 (drive sudah terpasang)' @(
@@ -259,7 +286,7 @@ AddRung 'COMM_LOST_VSD2' '' @((Ln 'LDN   %M61'), (Ln 'ST    %M71'))
 AddRung 'COMM_LOST_VSD3' 'VSD3 belum terpasang: alarm hanya aktif kalau %M90 = 1' @((Ln 'LD    %M90' 'VSD3 terpasang'), (Ln 'ANDN  %M62'), (Ln 'ST    %M72'))
 AddRung 'COMM_LOST_VSD4' '' @((Ln 'LDN   %M63'), (Ln 'ST    %M73'))
 AddRung 'COMM_LOST_VSD5' '' @((Ln 'LDN   %M64'), (Ln 'ST    %M74'))
-AddRung 'COMM_LOST_FLOW' 'Flow belum terpasang: alarm hanya aktif kalau %M91 = 1' @((Ln 'LD    %M91' 'FLOW_INSTALLED'), (Ln 'ANDN  %M65'), (Ln 'ST    %M75'))
+if (-not $FlowRemoved) { AddRung 'COMM_LOST_FLOW' 'Flow belum terpasang: alarm hanya aktif kalau %M91 = 1' @((Ln 'LD    %M91' 'FLOW_INSTALLED'), (Ln 'ANDN  %M65'), (Ln 'ST    %M75')) }
 
 # --- perakitan 32-bit. %M99 = 0: tukar word (perangkat kirim word tinggi dulu), %M99 = 1: lurus
 $pairs = @(
@@ -270,6 +297,7 @@ $pairs = @(
   @(1108, ($FLOWRAW + 6)),  # T+ raw            reg 8-9
   @(1110, ($FLOWRAW + 12))  # T- raw            reg 14-15
 )
+if ($FlowRemoved) { $pairs = @() }   # rev16: hanya arus ACS580
 foreach ($v in $vsd | Where-Object { $_.type -eq 'ACS580' }) { $pairs += ,@($v.md, ($v.raw + 4)) }
 $sw = @(Ln 'LDN   %M99' 'WORD_SWAP = 0 -> tukar word'); $st = @(Ln 'LD    %M99' 'WORD_SWAP = 1 -> tanpa tukar')
 foreach ($p in $pairs) {
@@ -280,6 +308,7 @@ AddRung 'WORD32_SWAP' 'Rakit float/32-bit flow meter + arus ACS580, word ditukar
 AddRung 'WORD32_STRAIGHT' 'Sama, tanpa tukar word (pakai kalau %M99 = 1)' $st
 
 # --- flow meter: word tunggal + alarm
+if (-not $FlowRemoved) {
 AddRung 'FLOW_WORDS' 'Flow meter: info totalizer, flag, alarm, baterai' @(
   (Ln 'LD    1'),
   (Ln "[ %MW1112 := %MW$($FLOWRAW + 8) ]" 'T+ info: MSB overflow, LSB jumlah desimal'),
@@ -292,6 +321,7 @@ AddRung 'FLOW_ALM_EMPTY' 'Flow: pipa kosong (flag 2 bit 0)' @((Ln 'LD    %MW1114
 AddRung 'FLOW_ALM_COIL'  'Flow: coils excitation error (flag 2 bit 1)' @((Ln 'LD    %MW1114:X1'), (Ln 'ST    %M81'))
 AddRung 'FLOW_ALM_MIN'   'Flow: di bawah ambang MIN (flag 1 bit 7)' @((Ln 'LD    %MW1114:X15'), (Ln 'ST    %M82'))
 AddRung 'FLOW_ALM_MAX'   'Flow: di atas ambang MAX (flag 1 bit 6)' @((Ln 'LD    %MW1114:X14'), (Ln 'ST    %M83'))
+}
 
 # --- skala drive ke %MW untuk FUXA
 foreach ($v in $vsd) {
@@ -423,6 +453,7 @@ $wl = $sc.SelectSingleNode('WatchLists')
 $we = El $wl 'WatchListEntity' $null; [void](El $we 'Name' 'Commissioning')
 $wi = El $we 'WatchListItemEntities' $null
 $watch = @('%MW1606','%MW1611','%MW1630','%MW1640','%MW1650','%MW1660','%MW1670','%MW1680','%MW991','%MW1600','%MW1601','%MW1602','%MW1603','%MW1604','%MW1605','%M99','%MW1000','%MW1020','%MW1001','%MW1021','%MW1022','%MW1006','%MW1026','%MF1100','%MF1102','%MD1108','%MW1112','%MW1114','%MW1612',$FlowTrig,'%M91','%M65')
+if ($FlowRemoved) { $watch = @($watch | Where-Object { $_ -notin @('%MW1603','%MW1660','%MF1100','%MF1102','%MD1108','%MW1112','%MW1114','%MW1612',$FlowTrig,'%M91','%M65') }) }
 foreach ($a in $watch) { $e = El $wi 'WatchListItemEntity' $null; [void](El $e 'Address' $a); [void](El $e 'IsTraced' 'false'); [void](El $e 'ValueRepresentation' 'Decimal') }
 
 # --- simbol input/output fisik (urutan elemen seperti contoh Schneider Compact_Hardwired_M221.smbe:
