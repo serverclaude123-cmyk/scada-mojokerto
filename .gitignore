@@ -6,6 +6,8 @@ firmware/.pio/
 firmware/.vscode/
 firmware-flow/.pio/
 firmware-flow/.vscode/
+firmware-bridge/.pio/
+firmware-bridge/.vscode/
 
 # manual vendor (besar, simpan terpisah)
 docs/manual/

@@ -21,16 +21,21 @@
 #define STATIC_DNS         8, 8, 8, 8
 #define HOSTNAME           "khurslabs-flow"
 
-// ---------- RS485 ke MV145 (Modbus RTU master) ----------
-// UART1 TX 15 / RX 16, transceiver auto-direction (contoh resmi KhursLabs, terbukti 1 Nov 2026).
-#define RS485_TX_PIN       15
-#define RS485_RX_PIN       16
-#define RS485_DE_PIN       -1
+// ---------- Jalur ke MV145 (Modbus RTU master) ----------
+// Sejak 8 Des 2026 port RS485 onboard (TX 15 / RX 16) TIDAK dipakai. MV145 masuk lewat jembatan
+// Waveshare ESP32-S3-Relay-1CH (port RS485 terisolasi, firmware-bridge/), lalu UART TTL 3,3 V
+// ke terminal "SERIAL 1" board ini. GPIO17 = U1TXD, GPIO18 = U1RXD (IO MUX bawaan ESP32-S3).
+// Kalau label di casing ternyata terbalik (tidak ada balasan sama sekali), tukar dua angka ini
+// ATAU tukar dua kabelnya.
+#define MB_TX_PIN          17          // -> IO2 Waveshare (RX jembatan)
+#define MB_RX_PIN          18          // <- IO1 Waveshare (TX jembatan)
+#define MB_DE_PIN          -1          // UART TTL: tidak ada arah. Arah RS485 diatur Waveshare.
+// Cadangan: kembali ke port RS485 onboard tanpa jembatan -> TX 15, RX 16, DE -1.
 // Setelan MV145 yang terbaca di menu alat 4 Des 2026: ID 4, 19200, parity NO, reply delay 0, char timeout 2.
-#define MB_BAUD            19200
+#define MB_BAUD            19200       // = LINK_BAUD dan RS485_BAUD di firmware-bridge/
 #define MB_FORMAT          SERIAL_8N1
 #define MV145_ID           4
-#define MB_TIMEOUT_MS      1000        // PLC rev14 memakai 1 s untuk MV145
+#define MB_TIMEOUT_MS      1000        // PLC rev14 memakai 1 s; jembatan menambah < 5 ms
 #define MB_FRAME_GAP_MS    10
 #define MB_RETRIES         2           // percobaan ulang per blok bila gagal
 
