@@ -24,7 +24,7 @@
 #include <WiFi.h>
 #include "config.h"
 
-#define FW_REV 1
+#define FW_REV 2   // rev2: MV145 lewat jembatan Waveshare di SERIAL1 GPIO17/18
 
 // ---------------------------------------------------------------- register bank
 static const uint16_t BANK_SIZE = 128;
@@ -35,7 +35,7 @@ enum : uint16_t {
 };
 
 // ---------------------------------------------------------------- Modbus RTU master
-static HardwareSerial& RS485 = Serial1;
+static HardwareSerial& RS485 = Serial1;   // nama lama; sekarang UART TTL ke jembatan Waveshare
 
 static uint16_t crc16(const uint8_t* d, size_t n) {
   uint16_t crc = 0xFFFF;
@@ -54,13 +54,13 @@ static uint16_t mbReadInput(uint8_t slave, uint16_t addr, uint8_t count, uint16_
   req[7] = c >> 8;
 
   while (RS485.available()) RS485.read();
-#if RS485_DE_PIN >= 0
-  digitalWrite(RS485_DE_PIN, HIGH);
+#if MB_DE_PIN >= 0
+  digitalWrite(MB_DE_PIN, HIGH);
 #endif
   RS485.write(req, sizeof(req));
   RS485.flush();
-#if RS485_DE_PIN >= 0
-  digitalWrite(RS485_DE_PIN, LOW);
+#if MB_DE_PIN >= 0
+  digitalWrite(MB_DE_PIN, LOW);
 #endif
 
   uint8_t buf[5 + 2 * 125];
@@ -292,12 +292,12 @@ static void tcpService() {
 // ---------------------------------------------------------------- Arduino
 void setup() {
   Serial.begin(115200);
-  Serial.printf("\nKhursLabs flow gateway (MV145 -> Modbus TCP) rev %d\n", FW_REV);
-#if RS485_DE_PIN >= 0
-  pinMode(RS485_DE_PIN, OUTPUT);
-  digitalWrite(RS485_DE_PIN, LOW);
+  Serial.printf("\nKhursLabs flow gateway (MV145 -> Modbus TCP) rev %d, MV145 tx%d rx%d @%d\n", FW_REV, MB_TX_PIN, MB_RX_PIN, MB_BAUD);
+#if MB_DE_PIN >= 0
+  pinMode(MB_DE_PIN, OUTPUT);
+  digitalWrite(MB_DE_PIN, LOW);
 #endif
-  RS485.begin(MB_BAUD, MB_FORMAT, RS485_RX_PIN, RS485_TX_PIN);
+  RS485.begin(MB_BAUD, MB_FORMAT, MB_RX_PIN, MB_TX_PIN);
 
   WiFi.onEvent(onNetEvent);
   ETH.begin(ETH_PHY_W5500, 1, W5500_CS_PIN, W5500_INT_PIN, W5500_RST_PIN,

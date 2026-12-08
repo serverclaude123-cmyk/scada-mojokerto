@@ -4,11 +4,18 @@ Dipakai sejak 7 Des 2026. MV145 tidak lagi di bus RS485 PLC (membuat 4 VSD timeo
 4 Des 2026). Sekarang:
 
 ```
-MV145 (ID 4, 19200 8N1) --RS485--> KhursLabs ESP32-S3 --LAN, Modbus TCP :502--> FUXA (PC#2)
+MV145 (ID 4, 19200 8N1) --RS485 + SPD--> Waveshare ESP32-S3-Relay-1CH (port terisolasi, jembatan)
+  --UART 3,3 V--> KhursLabs SERIAL1 GPIO17/18 --LAN, Modbus TCP :502--> FUXA (PC#2)
 ```
 
-Board, pin RS485 (TX 15 / RX 16), W5500 (INT -1, 8 MHz) dan IP statis 192.168.1.50 sama dengan
-`firmware/` lama yang terbukti di board ini. Tidak ada MQTT, tidak ada `secrets.h`.
+**Rev 2 (8 Des 2026):** MV145 tidak lagi di port RS485 onboard (TX 15 / RX 16), tetapi lewat
+jembatan Waveshare ke terminal SERIAL 1: `MB_TX_PIN 17`, `MB_RX_PIN 18`. Wiring, SPD, arde,
+baud dan urutan commissioning: [`../firmware-bridge/README.md`](../firmware-bridge/README.md).
+Tanpa jembatan (langsung ke port onboard) -> set `MB_TX_PIN 15`, `MB_RX_PIN 16`.
+
+W5500 (INT -1, 8 MHz) dan IP statis 192.168.1.50 sama dengan `firmware/` lama yang terbukti di
+board ini. Tidak ada MQTT, tidak ada `secrets.h`. Peta register Modbus TCP tidak berubah
+(hanya `FW_REV` di alamat 112 jadi 2).
 
 ## Build & flash
 ```
@@ -17,7 +24,8 @@ pio run                      # compile
 pio run -t upload            # flash lewat USB-C (COM3 di PC kantor)
 pio device monitor           # 115200
 ```
-Compile bersih diuji 7 Des 2026 di arduino-esp32 4.0.0 (RAM 10,2 %, flash 46,1 %).
+Compile bersih diuji 7 Des 2026 (rev 1) dan 8 Des 2026 (rev 2) di arduino-esp32 4.0.0
+(RAM 10,2 %, flash 46,1 %).
 **Belum pernah jalan di board.** Ingat backup flash dulu kalau isi board belum ada di repo
 (lihat CLAUDE.md, `esptool read_flash`).
 
@@ -28,7 +36,7 @@ Log serial yang diharapkan:
 [MV145] OK flow=180.25 l/s (...) T+=... batt=..% flags=0x....      <- +-20 s sesudah boot
 [NET] eth=UP link=yes ip=192.168.1.50 klien=1 req=... | [MV145] comm=1 umur=...s berikut=...s
 ```
-`[MV145] GAGAL err=1` = tidak ada balasan (kabel A/B, ID, baud). `err=2` = CRC/format.
+`[MV145] GAGAL err=1` = tidak ada balasan (TX/RX/GND kabel pendek ke Waveshare, A/B, ID, baud). `err=2` = CRC/format.
 `err=10x` = exception Modbus n dari alat.
 
 ## Jadwal baca

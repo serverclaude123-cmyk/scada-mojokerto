@@ -106,6 +106,11 @@ Pin dari silkscreen board (belum dikonfirmasi ke dokumentasi vendor, tidak ada d
   trigger sisi naik `%M130`) compile OK & di-download; **rev15** = rev14 dengan `R %M91` (flow off) siap compile.
   Rencana: MV145 dibaca ESP32 Ethernet sendiri (MQTT), lalu device flow dihapus dari IOScanner.
   Git portable di PC#2: `C:\Tools\PortableGit\cmd\git.exe`, clone di `C:\Users\Admin\claude\repo-scada-mojokerto`.
+- **8 Des 2026 (cloud, belum diuji di hardware):** MV145 dibaca KhursLabs (`firmware-flow/` rev 2, Modbus TCP
+  :502 ke FUXA) lewat jembatan **Waveshare ESP32-S3-Relay-1CH** (`firmware-bridge/`, port RS485 terisolasi):
+  MV145 -> SPD Helox -> 10 m -> Waveshare A+/B-/SGND -> IO1/IO2 (UART 3,3 V) -> KhursLabs SERIAL1 GPIO18/17 + GND.
+  **Pin RS485 Waveshare (TX 17 / RX 18 / EN 21) belum dicek di skema** — cek sebelum flash (lihat README jembatan).
+  Commissioning: ketik `t` di monitor Waveshare untuk uji langsung ke MV145.
 - [x] **Migrasi server PC#1 → PC#2 SELESAI** (23 Nov 2026). PC#2 statis 192.168.1.10, Mosquitto 2.1.4
       service listen 0.0.0.0:1883, FUXA 1.3.5 (Node v22.23.4) task SYSTEM listen 0.0.0.0:1881.
       Terverifikasi: ESP32 192.168.1.50 connect ke broker, FUXA connect ke broker (localhost) dan
