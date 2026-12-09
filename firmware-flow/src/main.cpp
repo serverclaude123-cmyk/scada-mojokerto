@@ -23,6 +23,13 @@
 #include <ETH.h>
 #include <WiFi.h>
 #include "config.h"
+#if NET_USE_WIFI
+#if __has_include("wifi_secrets.h")
+#include "wifi_secrets.h"
+#else
+#error "NET_USE_WIFI 1 butuh include/wifi_secrets.h (salin dari wifi_secrets.example.h)"
+#endif
+#endif
 
 #define FW_REV 2   // rev2: MV145 lewat jembatan Waveshare di SERIAL1 GPIO17/18
 
@@ -194,6 +201,16 @@ static void onNetEvent(arduino_event_id_t ev) {
       ethUp = true;
       Serial.printf("[ETH] IP %s\n", ETH.localIP().toString().c_str());
       break;
+#if NET_USE_WIFI
+    case ARDUINO_EVENT_WIFI_STA_GOT_IP:
+      ethUp = true;
+      Serial.printf("[WIFI] IP %s  RSSI %d dBm\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      break;
+    case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
+      if (ethUp) Serial.println("[WIFI] terputus, menyambung ulang");
+      ethUp = false;
+      break;
+#endif
     case ARDUINO_EVENT_ETH_DISCONNECTED:
     case ARDUINO_EVENT_ETH_STOP:
       ethUp = false;
@@ -320,8 +337,17 @@ void setup() {
   RS485.begin(MB_BAUD, MB_FORMAT, MB_RX_PIN, MB_TX_PIN);
 
   WiFi.onEvent(onNetEvent);
+#if NET_USE_WIFI
+  Serial.printf("[WIFI] mode tes WiFi, SSID \"%s\" (DHCP). W5500 tidak dipakai.\n", WIFI_SSID);
+  WiFi.mode(WIFI_STA);
+  WiFi.setHostname(HOSTNAME);
+  WiFi.setSleep(false);              // server Modbus TCP harus cepat menjawab
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+#else
   ETH.begin(ETH_PHY_W5500, 1, W5500_CS_PIN, W5500_INT_PIN, W5500_RST_PIN,
             SPI3_HOST, W5500_SCK_PIN, W5500_MISO_PIN, W5500_MOSI_PIN, W5500_SPI_MHZ);
+#endif
   updateStatus();
 }
 
@@ -342,7 +368,11 @@ void loop() {
     int nc = 0;
     for (auto& k : conns) nc += k.c.connected();
     Serial.printf("[NET] eth=%s link=%s ip=%s klien=%d req=%lu | [MV145] comm=%u umur=%us berikut=%us ok=%u err=%u last=%u\n",
+#if NET_USE_WIFI
+                  ethUp ? "UP(wifi)" : "DOWN(wifi)", WiFi.isConnected() ? "yes" : "no", WiFi.localIP().toString().c_str(),
+#else
                   ethUp ? "UP" : "DOWN", ETH.linkUp() ? "yes" : "no", ETH.localIP().toString().c_str(),
+#endif
                   nc, (unsigned long)tcpRequests, bank[R_COMM_OK], bank[R_AGE_S], bank[R_NEXT_S],
                   okCount, errCount, lastErr);
   }

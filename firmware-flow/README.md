@@ -39,6 +39,12 @@ Log serial yang diharapkan:
 `[MV145] GAGAL err=1` = tidak ada balasan (TX/RX/GND kabel pendek ke Waveshare, A/B, ID, baud). `err=2` = CRC/format.
 `err=10x` = exception Modbus n dari alat.
 
+## Mode tes lewat WiFi (`NET_USE_WIFI 1`, default saat ini)
+Untuk tes di PC kantor: board masuk WiFi kantor (DHCP), W5500 tidak dinyalakan. Salin
+`include/wifi_secrets.example.h` -> `include/wifi_secrets.h` (di-gitignore) dan isi SSID/password.
+IP muncul di log: `[WIFI] IP 192.168.18.x`. Modbus TCP, port dan peta register sama.
+**Set `NET_USE_WIFI 0` untuk produksi** (Ethernet, IP statis 192.168.1.50).
+
 ## Mode tes dengan VSD ABB (`TEST_WITH_ABB_DRIVE 1`, default saat ini)
 Untuk uji rantai Waveshare -> KhursLabs -> FUXA sebelum MV145 lapangan dipasang. Drive ABB
 (ACS350 + FMBA-01 / ACS310 / ACS550) diberi ID = `MV145_ID` (4), 19200 8N1. Firmware membaca

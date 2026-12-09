@@ -4,6 +4,13 @@
 //  Pin dan setelan W5500 sama persis dengan firmware/ (sudah terbukti di board ini, 1 Nov 2026).
 // ============================================================
 
+// ---------- Pilih jaringan ----------
+// 1 = WiFi STA (DHCP), W5500 tidak dinyalakan. Untuk tes di PC kantor (LAN kantor DHCP 192.168.18.x).
+//     SSID/password di include/wifi_secrets.h (TIDAK di Git; salin dari wifi_secrets.example.h).
+//     IP dari DHCP router -> lihat log serial "[WIFI] IP ...". FUXA memakai IP itu.
+// 0 = Ethernet W5500 dengan IP di bawah (produksi, ruang pompa).
+#define NET_USE_WIFI       1
+
 // ---------- Ethernet: W5500 (SPI) ----------
 #define W5500_CS_PIN       5
 #define W5500_MOSI_PIN     11

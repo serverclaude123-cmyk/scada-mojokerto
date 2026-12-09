@@ -6,6 +6,7 @@ firmware/.pio/
 firmware/.vscode/
 firmware-flow/.pio/
 firmware-flow/.vscode/
+firmware-flow/include/wifi_secrets.h
 firmware-bridge/.pio/
 firmware-bridge/.vscode/
 
