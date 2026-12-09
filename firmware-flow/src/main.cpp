@@ -31,6 +31,12 @@
 #endif
 #endif
 
+#if USB_MODBUS_RTU
+#define LOG Serial0                    // UART0 (GPIO43/44); USB dipakai Modbus RTU
+#else
+#define LOG Serial
+#endif
+
 #define FW_REV 2   // rev2: MV145 lewat jembatan Waveshare di SERIAL1 GPIO17/18
 
 // ---------------------------------------------------------------- register bank
@@ -150,17 +156,17 @@ static void readMv145() {
     okCount++;
     nextReadMs = millis() + READ_PERIOD_S * 1000UL;
 #if TEST_WITH_ABB_DRIVE
-    Serial.printf("[TES-ABB] OK freq=%.1f Hz arus=%.1f A dcbus=%u V status=0x%04X (bank 40..49)\n",
+    LOG.printf("[TES-ABB] OK freq=%.1f Hz arus=%.1f A dcbus=%u V status=0x%04X (bank 40..49)\n",
                   bank[40] / 10.0f, bank[41] / 10.0f, bank[44], bank[49]);
 #else
-    Serial.printf("[MV145] OK flow=%.2f l/s (%.2f unit) T+=%lu batt=%u%% flags=0x%04X\n",
+    LOG.printf("[MV145] OK flow=%.2f l/s (%.2f unit) T+=%lu batt=%u%% flags=0x%04X\n",
                   wordsToFloat(bank[35], bank[36]), wordsToFloat(bank[4], bank[5]),
                   (unsigned long)(((uint32_t)bank[8] << 16) | bank[9]), bank[27], bank[20]);
 #endif
   } else {
     errCount++;
     nextReadMs = millis() + RETRY_PERIOD_S * 1000UL;
-    Serial.printf("[MV145] GAGAL err=%u (1 timeout, 2 CRC/format, 1xx exception) -> coba lagi %u s\n",
+    LOG.printf("[MV145] GAGAL err=%u (1 timeout, 2 CRC/format, 1xx exception) -> coba lagi %u s\n",
                   err, (unsigned)RETRY_PERIOD_S);
   }
 }
@@ -199,22 +205,22 @@ static void onNetEvent(arduino_event_id_t ev) {
       break;
     case ARDUINO_EVENT_ETH_GOT_IP:
       ethUp = true;
-      Serial.printf("[ETH] IP %s\n", ETH.localIP().toString().c_str());
+      LOG.printf("[ETH] IP %s\n", ETH.localIP().toString().c_str());
       break;
 #if NET_USE_WIFI
     case ARDUINO_EVENT_WIFI_STA_GOT_IP:
       ethUp = true;
-      Serial.printf("[WIFI] IP %s  RSSI %d dBm\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      LOG.printf("[WIFI] IP %s  RSSI %d dBm\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
       break;
     case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
-      if (ethUp) Serial.println("[WIFI] terputus, menyambung ulang");
+      if (ethUp) LOG.println("[WIFI] terputus, menyambung ulang");
       ethUp = false;
       break;
 #endif
     case ARDUINO_EVENT_ETH_DISCONNECTED:
     case ARDUINO_EVENT_ETH_STOP:
       ethUp = false;
-      Serial.println("[ETH] link down");
+      LOG.println("[ETH] link down");
       break;
     default: break;
   }
@@ -284,7 +290,7 @@ static void tcpService() {
     server.begin();
     server.setNoDelay(true);
     serverStarted = true;
-    Serial.printf("[TCP] Modbus TCP server di port %u\n", (unsigned)MBTCP_PORT);
+    LOG.printf("[TCP] Modbus TCP server di port %u\n", (unsigned)MBTCP_PORT);
   }
 
   WiFiClient nc = server.accept();
@@ -299,7 +305,7 @@ static void tcpService() {
     conns[slot].c = nc;
     conns[slot].n = 0;
     conns[slot].lastRx = millis();
-    Serial.printf("[TCP] klien %s di slot %d\n", nc.remoteIP().toString().c_str(), slot);
+    LOG.printf("[TCP] klien %s di slot %d\n", nc.remoteIP().toString().c_str(), slot);
   }
 
   for (auto& k : conns) {
@@ -323,13 +329,68 @@ static void tcpService() {
   }
 }
 
+// ---------------------------------------------------------------- Modbus RTU slave di USB
+#if USB_MODBUS_RTU
+static uint8_t usbBuf[256];
+static size_t usbN = 0;
+static uint32_t usbLastRx = 0;
+static uint32_t usbRequests = 0;
+
+static void usbSend(uint8_t* r, size_t n) {
+  uint16_t c = crc16(r, n);
+  r[n] = c & 0xFF;
+  r[n + 1] = c >> 8;
+  Serial.write(r, n + 2);
+}
+
+static void usbHandle(const uint8_t* f, size_t n) {
+  if (n < 8) return;
+  uint16_t c = crc16(f, n - 2);
+  if (f[n - 2] != (c & 0xFF) || f[n - 1] != (c >> 8)) return;      // CRC salah: diam (aturan RTU)
+  uint8_t unit = f[0], fc = f[1];
+  if (unit == 0) return;                                            // broadcast: tidak dijawab
+  if (MBTCP_UNIT_ID != 0 && unit != MBTCP_UNIT_ID) return;          // bukan untuk kita
+  usbRequests++;
+  uint8_t r[5 + 250];
+  r[0] = unit;
+  if (fc != 0x03 && fc != 0x04) { r[1] = fc | 0x80; r[2] = 0x01; usbSend(r, 3); return; }
+  uint16_t addr = ((uint16_t)f[2] << 8) | f[3];
+  uint16_t qty  = ((uint16_t)f[4] << 8) | f[5];
+  if (qty < 1 || qty > 125) { r[1] = fc | 0x80; r[2] = 0x03; usbSend(r, 3); return; }
+  if ((uint32_t)addr + qty > BANK_SIZE) { r[1] = fc | 0x80; r[2] = 0x02; usbSend(r, 3); return; }
+  r[1] = fc;
+  r[2] = 2 * qty;
+  for (uint16_t i = 0; i < qty; i++) {
+    r[3 + 2 * i] = bank[addr + i] >> 8;
+    r[4 + 2 * i] = bank[addr + i] & 0xFF;
+  }
+  usbSend(r, 3 + 2 * qty);
+}
+
+static void usbRtuService() {
+  while (Serial.available()) {
+    uint8_t b = Serial.read();
+    if (usbN < sizeof(usbBuf)) usbBuf[usbN++] = b;
+    usbLastRx = millis();
+  }
+  if (usbN && millis() - usbLastRx >= USB_RTU_GAP_MS) {
+    usbHandle(usbBuf, usbN);
+    usbN = 0;
+  }
+}
+#endif
+
 // ---------------------------------------------------------------- Arduino
 void setup() {
-  Serial.begin(115200);
-#if TEST_WITH_ABB_DRIVE
-  Serial.println("!! MODE TES: membaca VSD ABB (FC03), BUKAN MV145. Set TEST_WITH_ABB_DRIVE 0 untuk lapangan !!");
+  LOG.begin(115200);
+#if USB_MODBUS_RTU
+  Serial.begin(115200);                // USB CDC = Modbus RTU slave
+  Serial.setTxTimeoutMs(0);            // jangan macet bila PC tidak membuka port
 #endif
-  Serial.printf("\nKhursLabs flow gateway (MV145 -> Modbus TCP) rev %d, MV145 tx%d rx%d @%d\n", FW_REV, MB_TX_PIN, MB_RX_PIN, MB_BAUD);
+#if TEST_WITH_ABB_DRIVE
+  LOG.println("!! MODE TES: membaca VSD ABB (FC03), BUKAN MV145. Set TEST_WITH_ABB_DRIVE 0 untuk lapangan !!");
+#endif
+  LOG.printf("\nKhursLabs flow gateway (MV145 -> Modbus TCP) rev %d, MV145 tx%d rx%d @%d\n", FW_REV, MB_TX_PIN, MB_RX_PIN, MB_BAUD);
 #if MB_DE_PIN >= 0
   pinMode(MB_DE_PIN, OUTPUT);
   digitalWrite(MB_DE_PIN, LOW);
@@ -338,7 +399,7 @@ void setup() {
 
   WiFi.onEvent(onNetEvent);
 #if NET_USE_WIFI
-  Serial.printf("[WIFI] mode tes WiFi, SSID \"%s\" (DHCP). W5500 tidak dipakai.\n", WIFI_SSID);
+  LOG.printf("[WIFI] mode tes WiFi, SSID \"%s\" (DHCP). W5500 tidak dipakai.\n", WIFI_SSID);
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(HOSTNAME);
   WiFi.setSleep(false);              // server Modbus TCP harus cepat menjawab
@@ -355,19 +416,24 @@ void loop() {
   if ((int32_t)(millis() - nextReadMs) >= 0) readMv145();   // blok RS485 maks +-6 s (2 blok x 3 coba x 1 s)
   updateStatus();
   tcpService();
+#if USB_MODBUS_RTU
+  usbRtuService();
+#endif
 
   // Ethernet mati 10 menit -> restart (W5500 kadang perlu reset penuh)
   static uint32_t downSince = 0;
   if (ethUp) downSince = 0;
   else if (!downSince) downSince = millis();
+#if !USB_MODBUS_RTU                    // jalur USB tidak butuh jaringan: jangan restart
   else if (millis() - downSince > 10UL * 60UL * 1000UL) ESP.restart();
+#endif
 
   static uint32_t lastLog = 0;
   if (millis() - lastLog > 10000) {
     lastLog = millis();
     int nc = 0;
     for (auto& k : conns) nc += k.c.connected();
-    Serial.printf("[NET] eth=%s link=%s ip=%s klien=%d req=%lu | [MV145] comm=%u umur=%us berikut=%us ok=%u err=%u last=%u\n",
+    LOG.printf("[NET] eth=%s link=%s ip=%s klien=%d req=%lu | [MV145] comm=%u umur=%us berikut=%us ok=%u err=%u last=%u\n",
 #if NET_USE_WIFI
                   ethUp ? "UP(wifi)" : "DOWN(wifi)", WiFi.isConnected() ? "yes" : "no", WiFi.localIP().toString().c_str(),
 #else

@@ -39,6 +39,12 @@ Log serial yang diharapkan:
 `[MV145] GAGAL err=1` = tidak ada balasan (TX/RX/GND kabel pendek ke Waveshare, A/B, ID, baud). `err=2` = CRC/format.
 `err=10x` = exception Modbus n dari alat.
 
+## Modbus RTU lewat USB-C (`USB_MODBUS_RTU 1`)
+FUXA di PC yang mencolok board membaca lewat port COM USB: device **Modbus RTU**, port COMx,
+115200 8N1, slave ID 1, FC03, alamat sama dengan tabel di bawah (100 COMM_OK, 40..49 data tes ABB).
+Selama mode ini log serial **tidak** keluar di USB (pindah ke UART0). Untuk diagnosa pakai
+`USB_MODBUS_RTU 0`. Jaringan (WiFi/Ethernet) tetap jalan berdampingan.
+
 ## Mode tes lewat WiFi (`NET_USE_WIFI 1`, default saat ini)
 Untuk tes di PC kantor: board masuk WiFi kantor (DHCP), W5500 tidak dinyalakan. Salin
 `include/wifi_secrets.example.h` -> `include/wifi_secrets.h` (di-gitignore) dan isi SSID/password.

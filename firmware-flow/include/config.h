@@ -4,6 +4,15 @@
 //  Pin dan setelan W5500 sama persis dengan firmware/ (sudah terbukti di board ini, 1 Nov 2026).
 // ============================================================
 
+// ---------- Modbus RTU slave di port USB-C (untuk FUXA di PC yang mencolok board) ----------
+// 1 = port USB (COM di Windows) menjadi Modbus RTU slave dengan peta register SAMA dengan Modbus TCP
+//     (unit ID MBTCP_UNIT_ID, FC03/FC04). Log serial DIMATIKAN dari USB (pindah ke UART0 GPIO43/44)
+//     supaya tidak mengacaukan frame. FUXA: device Modbus RTU, port COMx, 115200 8N1, slave 1.
+//     Baud di USB CDC tidak berpengaruh, tetapi isi saja 115200.
+// 0 = USB untuk log serial (normal).
+#define USB_MODBUS_RTU     1
+#define USB_RTU_GAP_MS     4           // hening sekian ms = akhir frame permintaan
+
 // ---------- Pilih jaringan ----------
 // 1 = WiFi STA (DHCP), W5500 tidak dinyalakan. Untuk tes di PC kantor (LAN kantor DHCP 192.168.18.x).
 //     SSID/password di include/wifi_secrets.h (TIDAK di Git; salin dari wifi_secrets.example.h).
