@@ -39,6 +39,13 @@ Log serial yang diharapkan:
 `[MV145] GAGAL err=1` = tidak ada balasan (TX/RX/GND kabel pendek ke Waveshare, A/B, ID, baud). `err=2` = CRC/format.
 `err=10x` = exception Modbus n dari alat.
 
+## Mode tes dengan VSD ABB (`TEST_WITH_ABB_DRIVE 1`, default saat ini)
+Untuk uji rantai Waveshare -> KhursLabs -> FUXA sebelum MV145 lapangan dipasang. Drive ABB
+(ACS350 + FMBA-01 / ACS310 / ACS550) diberi ID = `MV145_ID` (4), 19200 8N1. Firmware membaca
+FC03 par 0103..0111 -> bank **40..48** (40 freq 0,1 Hz, 41 arus 0,1 A, 44 DC bus V, 48 EXT REF1)
+dan Status Word -> bank **49**, tiap 10 s. Bank 0..36 tetap 0. Log: `[TES-ABB] OK freq=...`.
+**Set `TEST_WITH_ABB_DRIVE 0` lalu flash ulang sebelum dipasang ke MV145.**
+
 ## Jadwal baca
 MV145 dicatu **baterai** → dibaca tiap **900 s** (`READ_PERIOD_S`), sama dengan PLC rev14.
 Nilai flow MV145 = rata-rata sejak pembacaan terakhir → debit rata-rata 15 menit. Gagal → coba

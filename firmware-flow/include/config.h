@@ -48,13 +48,31 @@
 #define MV_BLK_B_START     27
 #define MV_BLK_B_COUNT     10
 
+// ---------- MODE TES: VSD ABB (ACS350/ACS310/ACS550) menggantikan MV145 ----------
+// 1 = baca drive ABB dengan FC03 (drive ABB tidak punya input register FC04 seperti MV145):
+//     par 0103..0111 (PDU 102, 9 reg) -> bank 40..48, Status Word (PDU 3) -> bank 49.
+//     Bank 0..36 (data MV145) tetap 0, jadi angka flow di FUXA = 0, tetapi COMM_OK (100),
+//     jumlah OK (108) dan umur data (106) membuktikan rantai Waveshare -> KhursLabs -> FUXA.
+//     Drive: 9802 STD MODBUS, 5302 = MV145_ID (4), 5303 19,2 kb/s, 5304 8 NONE 1, 5305 ABB DRV LIM.
+//     ACS350 butuh modul FMBA-01 untuk Modbus RTU.
+// 0 = MV145 lapangan (normal). WAJIB dikembalikan ke 0 sebelum dipasang ke flow meter.
+#define TEST_WITH_ABB_DRIVE 1
+
 // ---------- Jadwal baca ----------
 // MV145 di lapangan dicatu BATERAI. Konsumsi baterai naik dengan jumlah koneksi Modbus (manual),
 // dan nilai flow = rata-rata sejak pembacaan terakhir. 900 s = debit rata-rata 15 menit, sama
 // dengan PLC rev14. Kalau MV145 sudah dicatu 24 V (versi LLV), boleh diturunkan, mis. 10 s.
+#if TEST_WITH_ABB_DRIVE
+#define READ_PERIOD_S      10          // drive dicatu listrik, boleh sering
+#else
 #define READ_PERIOD_S      900
+#endif
 #define FIRST_READ_S       20          // pembacaan pertama +-20 s sesudah boot
+#if TEST_WITH_ABB_DRIVE
+#define RETRY_PERIOD_S     10
+#else
 #define RETRY_PERIOD_S     60          // sesudah gagal, coba lagi tiap 60 s (bukan tunggu 15 menit)
+#endif
 // COMM dianggap putus bila tidak ada pembacaan sukses selama ini (2 jadwal + cadangan).
 #define STALE_AFTER_S      (2 * READ_PERIOD_S + 120)
 

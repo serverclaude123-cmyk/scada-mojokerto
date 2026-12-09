@@ -46,9 +46,9 @@ static uint16_t crc16(const uint8_t* d, size_t n) {
   return crc;
 }
 
-// Baca `count` input register (FC04). Return 0 sukses, atau kode LAST_ERR.
-static uint16_t mbReadInput(uint8_t slave, uint16_t addr, uint8_t count, uint16_t* out) {
-  uint8_t req[8] = {slave, 0x04, (uint8_t)(addr >> 8), (uint8_t)addr, 0, count, 0, 0};
+// Baca `count` register dengan FC03 (holding) atau FC04 (input). Return 0 sukses, atau kode LAST_ERR.
+static uint16_t mbRead(uint8_t slave, uint8_t fc, uint16_t addr, uint8_t count, uint16_t* out) {
+  uint8_t req[8] = {slave, fc, (uint8_t)(addr >> 8), (uint8_t)addr, 0, count, 0, 0};
   uint16_t c = crc16(req, 6);
   req[6] = c & 0xFF;
   req[7] = c >> 8;
@@ -84,15 +84,15 @@ static uint16_t mbReadInput(uint8_t slave, uint16_t addr, uint8_t count, uint16_
   if (n < need) return 1;
   uint16_t rc = crc16(buf, need - 2);
   if (buf[need - 2] != (rc & 0xFF) || buf[need - 1] != (rc >> 8)) return 2;
-  if (buf[0] != slave || buf[1] != 0x04 || buf[2] != 2 * count) return 2;
+  if (buf[0] != slave || buf[1] != fc || buf[2] != 2 * count) return 2;
   for (uint8_t i = 0; i < count; i++) out[i] = ((uint16_t)buf[3 + 2 * i] << 8) | buf[4 + 2 * i];
   return 0;
 }
 
-static uint16_t readBlock(uint16_t start, uint8_t count, uint16_t* out) {
+static uint16_t readBlock(uint8_t fc, uint16_t start, uint8_t count, uint16_t* out) {
   uint16_t err = 1;
   for (int a = 0; a <= MB_RETRIES; a++) {
-    err = mbReadInput(MV145_ID, start, count, out);
+    err = mbRead(MV145_ID, fc, start, count, out);
     if (err == 0 || err >= 100) break;  // exception: alat menjawab, percobaan ulang tidak berguna
     delay(200);
   }
@@ -115,24 +115,41 @@ static float wordsToFloat(uint16_t hi, uint16_t lo) {
 }
 
 static void readMv145() {
+#if TEST_WITH_ABB_DRIVE
+  uint16_t a[9], b[1];
+  uint16_t err = readBlock(0x03, 102, 9, a);          // par 0103..0111
+  if (err == 0) err = readBlock(0x03, 3, 1, b);        // Status Word 40004
+#else
   uint16_t a[MV_BLK_A_COUNT], b[MV_BLK_B_COUNT];
-  uint16_t err = readBlock(MV_BLK_A_START, MV_BLK_A_COUNT, a);
-  if (err == 0) err = readBlock(MV_BLK_B_START, MV_BLK_B_COUNT, b);
+  uint16_t err = readBlock(0x04, MV_BLK_A_START, MV_BLK_A_COUNT, a);
+  if (err == 0) err = readBlock(0x04, MV_BLK_B_START, MV_BLK_B_COUNT, b);
+#endif
   everTried = true;
   lastErr = err;
 
   if (err == 0) {
     // Hanya salin kalau KEDUA blok sukses -> FUXA tidak pernah melihat campuran data lama/baru.
+#if TEST_WITH_ABB_DRIVE
+    for (int i = 0; i < 9; i++) bank[40 + i] = a[i];
+    bank[49] = b[0];
+    lastFlags = 0;
+#else
     for (int i = 0; i < MV_BLK_A_COUNT; i++) bank[MV_BLK_A_START + i] = a[i];
     for (int i = 0; i < MV_BLK_B_COUNT; i++) bank[MV_BLK_B_START + i] = b[i];
     lastFlags = bank[20];
+#endif
     everOk = true;
     lastOkMs = millis();
     okCount++;
     nextReadMs = millis() + READ_PERIOD_S * 1000UL;
+#if TEST_WITH_ABB_DRIVE
+    Serial.printf("[TES-ABB] OK freq=%.1f Hz arus=%.1f A dcbus=%u V status=0x%04X (bank 40..49)\n",
+                  bank[40] / 10.0f, bank[41] / 10.0f, bank[44], bank[49]);
+#else
     Serial.printf("[MV145] OK flow=%.2f l/s (%.2f unit) T+=%lu batt=%u%% flags=0x%04X\n",
                   wordsToFloat(bank[35], bank[36]), wordsToFloat(bank[4], bank[5]),
                   (unsigned long)(((uint32_t)bank[8] << 16) | bank[9]), bank[27], bank[20]);
+#endif
   } else {
     errCount++;
     nextReadMs = millis() + RETRY_PERIOD_S * 1000UL;
@@ -292,6 +309,9 @@ static void tcpService() {
 // ---------------------------------------------------------------- Arduino
 void setup() {
   Serial.begin(115200);
+#if TEST_WITH_ABB_DRIVE
+  Serial.println("!! MODE TES: membaca VSD ABB (FC03), BUKAN MV145. Set TEST_WITH_ABB_DRIVE 0 untuk lapangan !!");
+#endif
   Serial.printf("\nKhursLabs flow gateway (MV145 -> Modbus TCP) rev %d, MV145 tx%d rx%d @%d\n", FW_REV, MB_TX_PIN, MB_RX_PIN, MB_BAUD);
 #if MB_DE_PIN >= 0
   pinMode(MB_DE_PIN, OUTPUT);
