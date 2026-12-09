@@ -45,7 +45,7 @@ FUXA di PC yang mencolok board membaca lewat port COM USB: device **Modbus RTU**
 Selama mode ini log serial **tidak** keluar di USB (pindah ke UART0). Untuk diagnosa pakai
 `USB_MODBUS_RTU 0`. Jaringan (WiFi/Ethernet) tetap jalan berdampingan.
 
-## Mode tes lewat WiFi (`NET_USE_WIFI 1`, default saat ini)
+## Mode tes lewat WiFi (`NET_USE_WIFI 1`)
 Untuk tes di PC kantor: board masuk WiFi kantor (DHCP), W5500 tidak dinyalakan. Salin
 `include/wifi_secrets.example.h` -> `include/wifi_secrets.h` (di-gitignore) dan isi SSID/password.
 IP muncul di log: `[WIFI] IP 192.168.18.x`. Modbus TCP, port dan peta register sama.

@@ -10,7 +10,7 @@
 //     supaya tidak mengacaukan frame. FUXA: device Modbus RTU, port COMx, 115200 8N1, slave 1.
 //     Baud di USB CDC tidak berpengaruh, tetapi isi saja 115200.
 // 0 = USB untuk log serial (normal).
-#define USB_MODBUS_RTU     1
+#define USB_MODBUS_RTU     0
 #define USB_RTU_GAP_MS     4           // hening sekian ms = akhir frame permintaan
 
 // ---------- Pilih jaringan ----------
@@ -18,7 +18,7 @@
 //     SSID/password di include/wifi_secrets.h (TIDAK di Git; salin dari wifi_secrets.example.h).
 //     IP dari DHCP router -> lihat log serial "[WIFI] IP ...". FUXA memakai IP itu.
 // 0 = Ethernet W5500 dengan IP di bawah (produksi, ruang pompa).
-#define NET_USE_WIFI       1
+#define NET_USE_WIFI       0
 
 // ---------- Ethernet: W5500 (SPI) ----------
 #define W5500_CS_PIN       5
