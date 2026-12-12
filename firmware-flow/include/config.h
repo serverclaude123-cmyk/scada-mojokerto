@@ -22,10 +22,22 @@
 #define STATIC_DNS         192, 168, 1, 1
 #define HOSTNAME           "esp32-flow"
 
-// ---------- RS485 ke MV145 (pin dari contoh resmi KhursLabs, terbukti dengan ACS310/ACS550) ----------
+// ---------- Jalur ke MV145 ----------
+// 12 Des 2026: MV145 TIDAK lagi langsung ke RS485 board ini. Rantai baru:
+//   MV145 --RS485--> Waveshare ESP32-S3-Relay-1CH (RS485 terisolasi + TVS/surge, firmware-flow-ws/
+//   = jembatan transparan RS485 <-> UART) --UART TTL 3,3 V--> terminal "SERIAL 1" 17/18 board ini.
+// LINK_VIA_WAVESHARE 0 = kembali ke RS485 board ini sendiri (TX15/RX16, terbukti dengan ACS310/ACS550).
+#define LINK_VIA_WAVESHARE 1
+#if LINK_VIA_WAVESHARE
+#define RS485_TX_PIN       17          // SERIAL 1 "17" -> ke IO1 (RX) Waveshare
+#define RS485_RX_PIN       18          // SERIAL 1 "18" <- dari IO2 (TX) Waveshare
+#define LINK_AUTO_SWAP     1           // timeout terus -> coba tukar TX/RX 17<->18 (silkscreen tidak bilang mana TX)
+#else
 #define RS485_TX_PIN       15
 #define RS485_RX_PIN       16
-#define RS485_DE_PIN       -1          // transceiver auto-direction
+#define LINK_AUTO_SWAP     0
+#endif
+#define RS485_DE_PIN       -1          // KhursLabs & Waveshare sama-sama auto-direction
 // Setelan MV145 (dibaca dari software MCP 4 Des 2026): DVADD 4, MDBSP 19200, MDBPA NO,
 // MDBDL 0 ms, MDBCT 2. Kalau setelan di alat diubah, ubah juga di sini.
 #define MB_BAUD            19200
@@ -51,4 +63,4 @@
 // Restart kalau Ethernet mati lama
 #define ETH_DOWN_RESTART_MS (10UL * 60UL * 1000UL)
 
-#define FW_VERSION         1
+#define FW_VERSION         2           // 2 = lewat Waveshare (SERIAL 1 17/18) + auto-swap

@@ -90,6 +90,12 @@ Pin dari silkscreen board (belum dikonfirmasi ke dokumentasi vendor, tidak ada d
 - Modbus Poll (Windows) alamat zero-based; jangan centang "PLC Addresses (Base 1)".
 
 ## Status (ubah tiap sesi)
+- **12 Des 2026 (PC#2 = hostname PCLOCALMOJOKERTO):** rantai flow baru: MV145 → Waveshare ESP32-S3-Relay-1CH
+  (RS485 terisolasi+TVS, `firmware-flow-ws/` = jembatan transparan, RS485 GPIO17/18, link UART IO1/IO2) →
+  KhursLabs SERIAL 1 17/18 (`firmware-flow/` FW 2, `LINK_VIA_WAVESHARE 1`, auto-swap TX/RX) → Modbus TCP
+  192.168.1.50 → FUXA. PLC rev16 (flow dihapus dari IOScanner) siap compile. Python 3.12 `C:\Tools\python312`
+  + PlatformIO 6.2.0 di PC#2, core `C:\pio`. FUXA produksi rev 998269b7 kehilangan tag status koneksi
+  (lampu PLC merah) → muat b4d49a81. Viewer PC#1: `buka-scada.ps1` diperbaiki (Edge latar belakang).
 - **6 Des 2026 (PC#2):** Gateway flow `firmware-flow/` (KhursLabs ESP32-S3, 192.168.1.50) DITULIS, **belum
   di-compile** (PC#2 belum punya PlatformIO; PC#1 punya di `C:\pio`). Baca MV145 tiap 15 menit, server
   Modbus TCP :502, peta register di `firmware-flow/README.md`. FUXA rev **b4d49a81**: tag flow pindah ke

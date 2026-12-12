@@ -7,6 +7,7 @@
 
 // ================================================================ Modbus RTU (master ke MV145)
 static HardwareSerial& RS485 = Serial1;
+static bool linkSwapped = false;   // true = pin RX/TX ditukar oleh LINK_AUTO_SWAP
 
 static uint16_t crc16(const uint8_t* d, size_t n) {
   uint16_t crc = 0xFFFF;
@@ -132,6 +133,21 @@ static void readCycle() {
     Serial.printf("[MV145] percobaan %d gagal, kode %d\n", i + 1, e);
     delay(MB_RETRY_GAP_MS);
   }
+#if LINK_AUTO_SWAP
+  // Kabel UART ke Waveshare mungkin tertukar (17/18 tidak berlabel TX/RX). Timeout terus -> coba
+  // sekali dengan pin ditukar; kalau berhasil, posisi tukar dipakai seterusnya (sampai reboot).
+  if (e == ERR_TIMEOUT) {
+    linkSwapped = !linkSwapped;
+    RS485.setPins(linkSwapped ? RS485_TX_PIN : RS485_RX_PIN, linkSwapped ? RS485_RX_PIN : RS485_TX_PIN);
+    Serial.printf("[LINK] timeout -> coba TX/RX ditukar (swap=%d)\n", linkSwapped);
+    delay(100);
+    e = readFlowOnce();
+    if (e) {
+      linkSwapped = !linkSwapped;
+      RS485.setPins(linkSwapped ? RS485_TX_PIN : RS485_RX_PIN, linkSwapped ? RS485_RX_PIN : RS485_TX_PIN);
+    }
+  }
+#endif
   R[R_LAST_ERR] = e;
   if (!e) {
     okCount++; lastGoodMs = millis(); everGood = true;
