@@ -1,5 +1,7 @@
 # rahasia (MQTT) -- buat manual di tiap komputer dari secrets.example.h
 firmware/include/secrets.h
+firmware-flow-ws/include/secrets.h
+**/include/secrets.h
 
 # build PlatformIO
 firmware/.pio/

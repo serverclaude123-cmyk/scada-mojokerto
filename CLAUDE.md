@@ -90,6 +90,12 @@ Pin dari silkscreen board (belum dikonfirmasi ke dokumentasi vendor, tidak ada d
 - Modbus Poll (Windows) alamat zero-based; jangan centang "PLC Addresses (Base 1)".
 
 ## Status (ubah tiap sesi)
+- **12 Des 2026 sore — KhursLabs DILEPAS.** Flow: MV145 → Waveshare ESP32-S3-Relay-1CH → **WiFi** Modbus TCP
+  **192.168.1.51:502** → FUXA. Firmware `firmware-flow-ws/` FW 3 (peta register sama dengan `firmware-flow/` + reg 31
+  RSSI), baca 900 s, log TCP :23, OTA (password + WiFi di `include/secrets.h`, gitignored). TERBUKTI: 208,03 l/s,
+  24,76 %, RSSI −35 dBm pintu panel tertutup. FUXA rev **64324b84** (device `Flow Waveshare` → .51, baris Sinyal WiFi)
+  diuji di FUXA test dengan data live; copy di Desktop PC#2, **belum dimuat di produksi**. Daya Waveshare sementara
+  dari USB PC#2 — ganti PSU 5 V DIN untuk permanen.
 - **12 Des 2026 (PC#2 = hostname PCLOCALMOJOKERTO):** rantai flow baru: MV145 → Waveshare ESP32-S3-Relay-1CH
   (RS485 terisolasi+TVS, `firmware-flow-ws/` = jembatan transparan, RS485 GPIO17/18, link UART IO1/IO2) →
   KhursLabs SERIAL 1 17/18 (`firmware-flow/` FW 2, `LINK_VIA_WAVESHARE 1`, auto-swap TX/RX) → Modbus TCP

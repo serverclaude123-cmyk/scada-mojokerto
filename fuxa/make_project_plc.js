@@ -74,10 +74,12 @@ word('sp_min', 990, 'Int16', 10, 1); word('sp_max', 991, 'Int16', 10, 1);
 // ---------------------------------------------------------------- flow meter lewat ESP32 (6 Des 2026)
 // MV145 di bus RS485 PLC membuat semua VSD timeout (4 Des 2026) -> MV145 dibaca ESP32 KhursLabs
 // sendiri (firmware-flow/), FUXA membaca ESP32 lewat Modbus TCP. Peta register: firmware-flow/README.md.
+// 12 Des 2026: KhursLabs dilepas. Gateway = Waveshare ESP32-S3-Relay-1CH (RS485 terisolasi + TVS)
+// lewat WiFi, IP statis 192.168.1.51, firmware-flow-ws/ (peta register sama + reg 31 RSSI WiFi).
 // 32-bit: word rendah dulu ('...MLE'), sama dengan %MF M221. Tag id tetap sama -> view tidak berubah.
-const FLOW_DEV = 'Flow ESP32';
+const FLOW_DEV = 'Flow Waveshare';
 const FLOW_ID = 'flow-esp32';
-const FLOW_ADDR = '192.168.1.50:502';
+const FLOW_ADDR = '192.168.1.51:502';
 const flowTags = {};
 function ftag(id, reg, type, divisor = 1, fmt = 0, logged = false) {
   flowTags[id] = { id, name: id, label: id, type, memaddress: HOLDING, address: String(reg + 1),
@@ -96,6 +98,7 @@ ftag('flow_pipe_empty', 19, 'Int16'); ftag('flow_coil_err', 20, 'Int16');
 ftag('flow_min', 21, 'Int16'); ftag('flow_max', 22, 'Int16');
 ftag('flow_age_s', 23, 'UInt16'); ftag('flow_ok_count', 24, 'UInt16'); ftag('flow_err_count', 25, 'UInt16');
 ftag('flow_last_err', 26, 'UInt16'); ftag('flow_period_s', 27, 'UInt16');
+ftag('flow_rssi', 31, 'Int16', 1, 0, true);   // dBm WiFi gateway (< -75 = rawan)
 const srcOf = (variableId) => (flowTags[variableId] ? FLOW_ID : PLC_ID);
 
 const devices = {
@@ -137,8 +140,8 @@ for (const v of VSD) {
   alarms.push(alarm(`AL_VSD${v.n}_FAULT`, `vsd${v.n}_fault`, `VSD${v.n} TRIPPED (fault)`, 'highhigh', 1, 1, 'VSD', '#d32f2f'));
   alarms.push(alarm(`AL_VSD${v.n}_COMM`, `vsd${v.n}_comm_lost`, `VSD${v.n} komunikasi RS485 putus (drive Last speed)`, 'high', 1, 1, 'VSD', '#f57c00'));
 }
-alarms.push(alarm('AL_FLOW_COMM', 'flow_comm_lost', 'Flow meter tidak menjawab ESP32 (RS485)', 'high', 1, 1, 'FLOW', '#f57c00'));
-alarms.push(alarm('AL_FLOW_GW', flowConnTagId, 'Gateway flow ESP32 (192.168.1.50) tidak terhubung', 'high', 0, 0, 'FLOW', '#f57c00'));
+alarms.push(alarm('AL_FLOW_COMM', 'flow_comm_lost', 'Flow meter tidak menjawab gateway Waveshare (RS485)', 'high', 1, 1, 'FLOW', '#f57c00'));
+alarms.push(alarm('AL_FLOW_GW', flowConnTagId, 'Gateway flow Waveshare WiFi (192.168.1.51) tidak terhubung', 'high', 0, 0, 'FLOW', '#f57c00'));
 alarms.push(alarm('AL_FLOW_EMPTY', 'flow_pipe_empty', 'Flow meter: pipa kosong', 'high', 1, 1, 'FLOW', '#f57c00'));
 alarms.push(alarm('AL_FLOW_COIL', 'flow_coil_err', 'Flow meter: coil excitation error', 'highhigh', 1, 1, 'FLOW', '#d32f2f'));
 alarms.push(alarm('AL_ESTOP', 'mode_estop_ok', 'E-STOP panel aktif', 'highhigh', 0, 0, 'PANEL', '#d32f2f'));
@@ -302,7 +305,7 @@ function pump(idp, x, y, runTag, faultTag, dim) {
   panel(x0, y0, w, h, 'FLOWMETER', '(MV145 · rata-rata 15 menit)');
   lamp('LMP_flow_sum_gw', x0 + 22, y0 + 48, flowConnTagId, [{ type: 'range', min: '0', max: '2', color: C.red },
     { type: 'range', min: '3', max: '4', color: C.amber }, { type: 'range', min: '5', max: '5', color: '#3ecf6e' }], C.red, SERVER_ID, 6);
-  text(x0 + 34, y0 + 53, 'ESP32', 11, C.dim);
+  text(x0 + 34, y0 + 53, 'GATEWAY', 11, C.dim);
   lamp('LMP_flow_sum_comm', x0 + 92, y0 + 48, 'flow_comm_ok', onOff('#3ecf6e', C.red), C.red, FLOW_ID, 6);
   text(x0 + 104, y0 + 53, 'MV145', 11, C.dim);
   text(x0 + w - 80, y0 + 53, 'umur data', 11, C.dim, 'end');
@@ -348,7 +351,7 @@ VSD.forEach((v, i) => {
 });
 {
   const x0 = 14 + 2 * GX, y0 = Y2;
-  panel(x0, y0, CW, CH, 'FLOWMETER', '(MV145 ID 4 · via ESP32 192.168.1.50)');
+  panel(x0, y0, CW, CH, 'FLOWMETER', '(MV145 ID 4 · via Waveshare WiFi 192.168.1.51)');
   const L = [['flow_comm_ok', 'COMM', '#3ecf6e', true], ['flow_pipe_empty', 'PIPA KOSONG', '#f2b84b'], ['flow_coil_err', 'COIL ERR', '#e24b4a'], ['flow_min', 'MIN', '#f2b84b'], ['flow_max', 'MAX', '#f2b84b']];
   L.forEach(([t, lbl, col, red], j) => {
     const cy = y0 + 52 + j * 22;
@@ -356,7 +359,7 @@ VSD.forEach((v, i) => {
     text(x0 + 35, cy + 4, lbl, 12, C.txt);
   });
   const R = [['flow', 'Flow (unit alat)', '', '##.##'], ['flow_lps', 'Flow', ' l/s', '##.##'], ['flow_pct', 'Flow % skala', ' %', '##.#'],
-    ['flow_vel', 'Kecepatan', ' m/s', '#.##'], ['flow_tot_pos', 'Totalizer T+', '', '########'], ['flow_tot_neg', 'Totalizer T−', '', '########'], ['flow_batt', 'Baterai', ' %', '###']];
+    ['flow_vel', 'Kecepatan', ' m/s', '#.##'], ['flow_tot_pos', 'Totalizer T+', '', '########'], ['flow_tot_neg', 'Totalizer T−', '', '########'], ['flow_batt', 'Baterai', ' %', '###'], ['flow_rssi', 'Sinyal WiFi', ' dBm', '-##']];
   R.forEach(([t, lbl, unit, ph], k) => {
     const y = y0 + 56 + k * 26;
     text(x0 + 150, y, lbl, 13, C.txt);
@@ -389,7 +392,7 @@ const project = {
 const out = path.join(__dirname, 'scada-mojokerto-plc.fuxap');
 fs.writeFileSync(out, JSON.stringify(project, null, 1), 'utf8');
 console.log(out);
-console.log(`  tags   : ${Object.keys(plcTags).length} (PLC M221), ${Object.keys(flowTags).length} (Flow ESP32), 2 status koneksi`);
+console.log(`  tags   : ${Object.keys(plcTags).length} (PLC M221), ${Object.keys(flowTags).length} (Flow Waveshare), 2 status koneksi`);
 console.log(`  alarms : ${alarms.length}`);
 console.log(`  gauges : ${Object.keys(items).length}`);
 console.log(`  rev    : ${REV}   <- harus sama dengan pojok kanan atas FUXA`);
