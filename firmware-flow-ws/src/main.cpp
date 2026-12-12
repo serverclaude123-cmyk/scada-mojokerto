@@ -14,6 +14,7 @@
 //    Header: IO1, IO2 = GPIO1, GPIO2 (3,3 V).
 // ============================================================
 #include <Arduino.h>
+#include "driver/uart.h"
 
 #define BAUD            19200          // HARUS sama dengan MDBSP MV145 dan MB_BAUD di firmware-flow
 #define FORMAT          SERIAL_8N1     // MDBPA = NO
@@ -63,8 +64,35 @@ static void selfTest() {
                  : n ? "  (CRC salah / tidak lengkap)" : "  GAGAL: tidak ada balasan (A/B, baud/ID MV145, baterai)");
 }
 
+// 's' = scan diagnosa: polaritas RTS (DE) normal/terbalik x baud x ID 1..10. Selesai -> kembali ke setelan normal.
+static bool probe(uint8_t id) {
+  uint8_t q[8] = {id, 0x04, 0x00, 0x02, 0x00, 0x02, 0, 0};
+  uint16_t c = crc16(q, 6); q[6] = c & 0xFF; q[7] = c >> 8;
+  while (BUS.available()) BUS.read();
+  BUS.write(q, 8); BUS.flush();
+  uint8_t r[32]; int n = 0; uint32_t t0 = millis();
+  while (millis() - t0 < 400 && n < (int)sizeof(r)) { if (BUS.available()) r[n++] = BUS.read(); }
+  if (n) { Serial.printf("    ID %u -> %d byte:", id, n); for (int i = 0; i < n; i++) Serial.printf(" %02X", r[i]); Serial.println(); }
+  return n > 0;
+}
+static void scan() {
+  const uint32_t bauds[] = {19200, 9600, 38400, 4800, 57600, 115200};
+  for (int inv = 0; inv < 2; inv++) {
+    uart_set_line_inverse(UART_NUM_1, inv ? UART_SIGNAL_RTS_INV : UART_SIGNAL_INV_DISABLE);
+    for (uint32_t b : bauds) {
+      BUS.updateBaudRate(b); delay(20);
+      Serial.printf("[SCAN] RTS %s, %lu baud\n", inv ? "TERBALIK" : "normal", (unsigned long)b);
+      for (uint8_t id = 1; id <= 10; id++) probe(id);
+      probe(4); probe(4);   // MV145 baterai mungkin perlu dibangunkan
+    }
+  }
+  uart_set_line_inverse(UART_NUM_1, UART_SIGNAL_INV_DISABLE);
+  BUS.updateBaudRate(BAUD);
+  Serial.println("[SCAN] selesai");
+}
+
 void loop() {
-  if (Serial.available()) { if (Serial.read() == 't') selfTest(); }
+  if (Serial.available()) { int ch = Serial.read(); if (ch == 't') selfTest(); else if (ch == 's') scan(); }
   uint8_t buf[256];
   int n = LINK.available();
   if (n > 0) {
