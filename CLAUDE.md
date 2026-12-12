@@ -96,6 +96,12 @@ Pin dari silkscreen board (belum dikonfirmasi ke dokumentasi vendor, tidak ada d
   24,76 %, RSSI −35 dBm pintu panel tertutup. FUXA rev **64324b84** (device `Flow Waveshare` → .51, baris Sinyal WiFi)
   diuji di FUXA test dengan data live; copy di Desktop PC#2, **belum dimuat di produksi**. Daya Waveshare sementara
   dari USB PC#2 — ganti PSU 5 V DIN untuk permanen.
+- **12 Des 2026 — PC#2 mati sendiri:** event log = sinyal tombol power/sleep palsu dari casing (shutdown 0x500ff,
+  hibernate macet → Kernel-Power 41) + listrik putus (sekarang ada UPS). Skrip admin
+  `deploy/pc2-abaikan-tombol-power.cmd` (tombol diabaikan, hibernate off) di Desktop PC#2, **belum dijalankan**.
+  BIOS tidak punya "Restore on AC Power Loss". Waveshare **FW 4**: relay CH1 = tombol power PC#2 (COM/NO paralel
+  PWR_SW) + watchdog ping (reg 32..37, `README` firmware-flow-ws). Terpasang via OTA, PC#2 terdeteksi hidup,
+  watchdog **MATI** sampai kabel relay terpasang dan `press` diuji.
 - **12 Des 2026 (PC#2 = hostname PCLOCALMOJOKERTO):** rantai flow baru: MV145 → Waveshare ESP32-S3-Relay-1CH
   (RS485 terisolasi+TVS, `firmware-flow-ws/` = jembatan transparan, RS485 GPIO17/18, link UART IO1/IO2) →
   KhursLabs SERIAL 1 17/18 (`firmware-flow/` FW 2, `LINK_VIA_WAVESHARE 1`, auto-swap TX/RX) → Modbus TCP

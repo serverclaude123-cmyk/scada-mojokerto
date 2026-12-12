@@ -23,6 +23,45 @@ ISOIL MV145 --RS485--> Waveshare ESP32-S3-Relay-1CH --WiFi (Modbus TCP :502)--> 
 
 Daya Waveshare: **5 V** di terminal DC (atau USB-C). Relay GPIO47 tidak dipakai (dibiarkan mati).
 
+## Relay = tombol power PC#2 + watchdog (FW 4)
+
+PC#2 sering mati/hang tanpa orang di lokasi dan BIOS ITX-H81D tidak punya "Restore on AC Power Loss".
+Relay CH1 (GPIO47) dipakai sebagai "jari" penekan tombol power.
+
+| Waveshare relay | PC#2 motherboard |
+|---|---|
+| COM | PWR_SW (pin 1) — paralel dengan kabel tombol casing |
+| NO | PWR_SW (pin 2) |
+| NC | **kosong** (kalau dipakai, tombol power "tertekan" terus) |
+
+Kabel 2 inti (1 pasang UTP), polaritas bebas, jangan sejalur dengan kabel daya VSD/motor.
+
+Register tambahan (0-based):
+
+| Reg | Isi |
+|---|---|
+| 32 | PC#2 hidup (1), tidak menjawab (0), belum dicek (2) |
+| 33 | detik PC#2 tidak menjawab |
+| 34 | watchdog aktif (rw, tersimpan di flash). **Default 0** |
+| 35 | tulis 1 = tekan 0,5 s, 2 = tahan 6 s, 3 = tahan 6 s + tekan 0,5 s (manual, selalu boleh) |
+| 36 | jumlah aksi relay sejak boot |
+| 37 | status: 0 mati, 1 memantau, 2 tunggu setelah tekan, 3 tunggu boot, 4 menyerah, 5 LAN bermasalah, 6 relay sibuk |
+
+Logika watchdog (cek tiap 30 s):
+- PC#2 dianggap hidup bila ICMP ping, TCP 1881 (FUXA) atau TCP 1883 (Mosquitto) menjawab.
+- Tidak menjawab ≥ 10 menit **dan** LAN sehat (PLC 192.168.1.113:502 atau router menjawab):
+  1. tekan 0,5 s (menyalakan PC yang mati normal), tunggu 3 menit;
+  2. masih mati → tahan 6 s (matikan paksa PC hang), jeda 10 s, tekan 0,5 s, beri 10 menit boot;
+  3. langkah 2 maksimal 3× berturut-turut, lalu menyerah sampai PC hidup lagi.
+- Tidak bertindak 5 menit pertama setelah Waveshare boot, dan tidak saat WiFi/LAN bermasalah.
+- Maintenance PC#2 (sengaja dimatikan lama): matikan watchdog dulu (`wd off` / reg 34 = 0).
+
+Perintah baris di TCP 23 (akhiri Enter): `status`, `press`, `hold`, `cycle`, `wd on`, `wd off`, `t`, `r`.
+
+Commissioning setelah kabel terpasang: PC#2 dimatikan normal → `press` → PC harus menyala.
+Lalu `wd on`. Pastikan PC#2 sudah menjalankan `deploy/pc2-abaikan-tombol-power.cmd`
+(tekan singkat diabaikan Windows, jadi `press` tidak mematikan PC yang sedang hidup).
+
 ## Build / flash
 
 - `include/secrets.h` (TIDAK di-commit; salin dari `secrets.example.h`): SSID, password WiFi, password OTA.

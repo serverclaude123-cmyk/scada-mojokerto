@@ -11,15 +11,27 @@
 //  Pin dari skematik resmi (ESP32-S3-Relay-1CH-schematic.pdf):
 //    RS485 TXD1 = GPIO17, RXD1 = GPIO18, RS485_EN = GPIO21 (RTS UART, mode half-duplex) -- terbukti.
 //    Relay CH1 = GPIO47 (dibiarkan mati).
-//  Diagnosa: log TCP port 23 ('t' = baca uji, 'r' = baca siklus sekarang), OTA WiFi (secrets.h).
+//  Diagnosa: log TCP port 23 (perintah baris: t, r, status, press, hold, wd on, wd off), OTA WiFi.
+//
+//  FW 4 (12 Des 2026): relay CH1 = "jari" tombol power PC#2 (COM/NO paralel ke header PWR_SW).
+//  Sebab: PC#2 sering mati/hang tanpa ada orang di lokasi, BIOS tidak punya "Restore on AC Power Loss".
+//  Watchdog (DEFAULT MATI, aktifkan setelah kabel terpasang: reg 34 = 1 atau "wd on"):
+//    PC#2 hidup = ICMP ping ATAU TCP 1881 (FUXA) ATAU TCP 1883 (Mosquitto) menjawab.
+//    Mati >= 10 menit DAN jaringan sehat (PLC 192.168.1.113:502 atau router menjawab) ->
+//      1) tekan 0,5 s (menyalakan PC yang mati normal), tunggu 3 menit;
+//      2) masih mati -> tahan 6 s (matikan paksa PC hang), jeda 10 s, tekan 0,5 s, beri 10 menit boot;
+//      langkah 2 maks 3x berturut-turut, lalu menyerah sampai PC hidup lagi.
+//    Tidak bertindak 5 menit pertama setelah Waveshare boot, dan tidak saat WiFi/LAN bermasalah.
 // ============================================================
 #include <Arduino.h>
 #include <WiFi.h>
 #include <ArduinoOTA.h>
 #include "driver/uart.h"
+#include <Preferences.h>
+#include "ping/ping_sock.h"
 #include "secrets.h"   // WIFI_SSID, WIFI_PASS, OTA_PASS -- tidak di-commit
 
-#define FW_VERSION         3           // 3 = gateway penuh di Waveshare (WiFi)
+#define FW_VERSION         4           // 3 = gateway WiFi, 4 = + relay tombol power PC#2 + watchdog
 #define HOSTNAME           "waveshare-flow"
 #define STATIC_IP          192, 168, 1, 51
 #define STATIC_GW          192, 168, 1, 1
@@ -49,6 +61,19 @@
 #define MBTCP_MAX_CLIENTS  3
 #define MBTCP_IDLE_MS      60000
 #define WIFI_DOWN_RESTART_MS (10UL * 60UL * 1000UL)
+
+// ---- watchdog PC#2
+#define PC_IP              192, 168, 1, 10
+#define PLC_IP             192, 168, 1, 113     // acuan "LAN sehat"
+#define WD_CHECK_S         30
+#define WD_DOWN_S          600                  // PC tidak menjawab selama ini -> bertindak
+#define WD_AFTER_PRESS_S   180
+#define WD_BOOT_GRACE_S    600
+#define WD_MAX_CYCLES      3
+#define WD_STARTUP_HOLD_S  300
+#define PRESS_MS           500
+#define HOLD_MS            6000
+#define HOLD_GAP_MS        10000
 
 // ================================================================ log (USB + TCP 23)
 static WiFiServer logServer(23);
@@ -104,7 +129,13 @@ enum {
   R_COMM_LOST = 18, R_PIPE_EMPTY = 19, R_COIL_ERR = 20, R_FLOW_MIN = 21, R_FLOW_MAX = 22, R_AGE_S = 23,
   R_OK_COUNT = 24, R_ERR_COUNT = 25, R_LAST_ERR = 26, R_PERIOD_S = 27, R_UPTIME_MIN = 28, R_FW_VER = 29,
   R_READ_NOW = 30, R_RSSI = 31,   // 31 = RSSI WiFi (dBm, int16) -- tambahan Waveshare
-  R_COUNT = 32
+  R_PC_ALIVE = 32,   // 1 hidup, 0 tidak menjawab, 2 belum dicek
+  R_PC_DOWN_S = 33,  // detik PC#2 tidak menjawab (65535 maks)
+  R_WD_ENABLE = 34,  // rw, disimpan di flash. 0 = watchdog mati (default), 1 = aktif
+  R_RELAY_CMD = 35,  // tulis 1 = tekan 0,5 s, 2 = tahan 6 s, 3 = tahan 6 s + tekan (manual, selalu boleh)
+  R_WD_ACTIONS = 36, // jumlah aksi relay sejak boot (manual + watchdog)
+  R_WD_STATE = 37,   // 0 mati, 1 memantau, 2 tunggu setelah tekan, 3 tunggu boot, 4 menyerah, 5 LAN bermasalah, 6 relay sibuk
+  R_COUNT = 38
 };
 static uint16_t R[R_COUNT];
 static void put32(int idx, uint16_t hi, uint16_t lo) { R[idx] = lo; R[idx + 1] = hi; }
@@ -169,6 +200,87 @@ static void scheduler() {
   R[R_RSSI] = (uint16_t)(int16_t)(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0);
 }
 
+// ================================================================ relay tombol power PC#2 (non-blocking)
+struct RelayStep { bool on; uint32_t ms; };
+static RelayStep relaySeq[4]; static int relayN = 0, relayIdx = 0; static uint32_t relayStepAt = 0;
+static bool relayBusy() { return relayIdx < relayN; }
+static void relayStart(int kind) {   // 1 tekan, 2 tahan, 3 tahan + tekan
+  if (relayBusy()) return;
+  relayN = 0;
+  if (kind == 2 || kind == 3) { relaySeq[relayN++] = {true, HOLD_MS}; relaySeq[relayN++] = {false, HOLD_GAP_MS}; }
+  if (kind == 1 || kind == 3) { relaySeq[relayN++] = {true, PRESS_MS}; relaySeq[relayN++] = {false, 200}; }
+  relayIdx = 0; relayStepAt = millis();
+  digitalWrite(RELAY_PIN, relaySeq[0].on ? HIGH : LOW);
+  R[R_WD_ACTIONS]++;
+  LOG.printf("[RELAY] %s\n", kind == 1 ? "tekan 0,5 s" : kind == 2 ? "tahan 6 s" : "tahan 6 s + tekan 0,5 s");
+}
+static void relayService() {
+  if (!relayBusy()) return;
+  if (millis() - relayStepAt < relaySeq[relayIdx].ms) return;
+  relayIdx++; relayStepAt = millis();
+  digitalWrite(RELAY_PIN, (relayBusy() && relaySeq[relayIdx].on) ? HIGH : LOW);
+}
+
+// ---- cek hidup
+static volatile int pingOk = 0; static volatile bool pingDone = false;
+static void onPingOk(esp_ping_handle_t, void*) { pingOk = 1; }
+static void onPingEnd(esp_ping_handle_t, void*) { pingDone = true; }
+static bool icmpPing(IPAddress ip) {
+  esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
+  IP_ADDR4(&cfg.target_addr, ip[0], ip[1], ip[2], ip[3]);
+  cfg.count = 1; cfg.timeout_ms = 1000; cfg.interval_ms = 100;
+  esp_ping_callbacks_t cb = {}; cb.on_ping_success = onPingOk; cb.on_ping_end = onPingEnd;
+  esp_ping_handle_t h;
+  pingOk = 0; pingDone = false;
+  if (esp_ping_new_session(&cfg, &cb, &h) != ESP_OK) return false;
+  esp_ping_start(h);
+  uint32_t t0 = millis(); while (!pingDone && millis() - t0 < 2000) delay(10);
+  esp_ping_stop(h); esp_ping_delete_session(h);
+  return pingOk;
+}
+static bool tcpOpen(IPAddress ip, uint16_t port) { WiFiClient c; bool ok = c.connect(ip, port, 1500); c.stop(); return ok; }
+static bool pcAlive() { IPAddress pc(PC_IP); return icmpPing(pc) || tcpOpen(pc, 1881) || tcpOpen(pc, 1883); }
+static bool lanHealthy() { return WiFi.status() == WL_CONNECTED && (tcpOpen(IPAddress(PLC_IP), 502) || icmpPing(IPAddress(STATIC_GW))); }
+
+// ---- watchdog
+static Preferences prefs;
+static uint32_t wdLastCheck = 0, pcDownSince = 0, wdWaitUntil = 0;
+static int wdStage = 0, wdCycles = 0;   // stage: 0 normal, 1 sudah tekan, 2 sudah tahan+tekan
+static void wdSetEnable(bool en) {
+  R[R_WD_ENABLE] = en; prefs.putUChar("wd", en ? 1 : 0);
+  wdStage = 0; wdCycles = 0; pcDownSince = 0;
+  LOG.printf("[WD] watchdog PC#2 %s\n", en ? "AKTIF" : "MATI");
+}
+static void watchdogService() {
+  if (relayBusy()) { R[R_WD_STATE] = 6; return; }
+  if (millis() - wdLastCheck < WD_CHECK_S * 1000UL) return;
+  wdLastCheck = millis();
+  bool alive = pcAlive();
+  R[R_PC_ALIVE] = alive;
+  if (alive) {
+    if (pcDownSince) LOG.printf("[WD] PC#2 hidup lagi setelah %lu s\n", (millis() - pcDownSince) / 1000UL);
+    pcDownSince = 0; wdStage = 0; wdCycles = 0; R[R_PC_DOWN_S] = 0;
+    R[R_WD_STATE] = R[R_WD_ENABLE] ? 1 : 0;
+    return;
+  }
+  if (!pcDownSince) { pcDownSince = millis(); LOG.println("[WD] PC#2 tidak menjawab"); }
+  uint32_t down = (millis() - pcDownSince) / 1000UL;
+  R[R_PC_DOWN_S] = down > 65535 ? 65535 : down;
+  if (!R[R_WD_ENABLE]) { R[R_WD_STATE] = 0; return; }
+  if (millis() < WD_STARTUP_HOLD_S * 1000UL || down < WD_DOWN_S) { R[R_WD_STATE] = 1; return; }
+  if (wdStage && (int32_t)(millis() - wdWaitUntil) < 0) { R[R_WD_STATE] = wdStage == 1 ? 2 : 3; return; }
+  if (wdCycles >= WD_MAX_CYCLES) { R[R_WD_STATE] = 4; return; }
+  if (!lanHealthy()) { R[R_WD_STATE] = 5; LOG.println("[WD] LAN/WiFi bermasalah -> tidak bertindak"); return; }
+  if (wdStage == 0) {
+    LOG.printf("[WD] PC#2 mati %lu s -> tekan tombol power\n", down);
+    relayStart(1); wdStage = 1; wdWaitUntil = millis() + WD_AFTER_PRESS_S * 1000UL; R[R_WD_STATE] = 2;
+  } else {
+    wdCycles++;
+    LOG.printf("[WD] PC#2 masih mati -> matikan paksa + nyalakan (ke-%d dari %d)\n", wdCycles, WD_MAX_CYCLES);
+    relayStart(3); wdStage = 2; wdWaitUntil = millis() + (HOLD_MS + HOLD_GAP_MS) + WD_BOOT_GRACE_S * 1000UL; R[R_WD_STATE] = 3;
+  }
+}
+
 // ================================================================ Modbus TCP server
 static WiFiServer server(MBTCP_PORT);
 struct Cli { WiFiClient c; uint32_t lastMs = 0; };
@@ -179,6 +291,8 @@ static size_t buildException(uint8_t* out, uint8_t fc, uint8_t code) { out[0] = 
 static bool writeReg(uint16_t addr, uint16_t val) {
   if (addr == R_PERIOD_S) { setPeriod(val); return true; }
   if (addr == R_READ_NOW) { R[R_READ_NOW] = val ? 1 : 0; return true; }
+  if (addr == R_WD_ENABLE) { wdSetEnable(val != 0); return true; }
+  if (addr == R_RELAY_CMD) { if (val >= 1 && val <= 3) { relayStart(val); return true; } return false; }
   return false;   // register lain hanya-baca
 }
 
@@ -253,6 +367,9 @@ void setup() {
   Serial.begin(115200);
   memset(R, 0, sizeof(R));
   R[R_COMM_LOST] = 1; R[R_AGE_S] = 65535; R[R_PERIOD_S] = READ_PERIOD_S; R[R_FW_VER] = FW_VERSION;
+  R[R_PC_ALIVE] = 2;
+  prefs.begin("ws-flow", false);
+  R[R_WD_ENABLE] = prefs.getUChar("wd", 0);
   nextReadMs = millis() + FIRST_READ_S * 1000UL;
 
   BUS.setRxBufferSize(512);
@@ -279,13 +396,30 @@ void loop() {
   ArduinoOTA.handle();
   scheduler();
   tcpService();
+  relayService();
+  watchdogService();
 
   if (logServer.hasClient()) { if (logClient) logClient.stop(); logClient = logServer.accept(); LOG.println("[WS] klien log tersambung"); }
+  // perintah baris (USB / TCP 23): t, r, status, press, hold, cycle, wd on, wd off
+  static String line;
   int ch = -1;
   if (Serial.available()) ch = Serial.read();
   else if (logClient && logClient.connected() && logClient.available()) ch = logClient.read();
-  if (ch == 't') selfTest();
-  else if (ch == 'r') R[R_READ_NOW] = 1;
+  if (ch == '\n' || ch == '\r') {
+    line.trim();
+    if (line == "t") selfTest();
+    else if (line == "r") R[R_READ_NOW] = 1;
+    else if (line == "press") relayStart(1);
+    else if (line == "hold") relayStart(2);
+    else if (line == "cycle") relayStart(3);
+    else if (line == "wd on") wdSetEnable(true);
+    else if (line == "wd off") wdSetEnable(false);
+    else if (line == "status")
+      LOG.printf("[WD] pc_alive=%u down=%us wd=%u state=%u aksi=%u siklus=%d\n", R[R_PC_ALIVE], R[R_PC_DOWN_S],
+                 R[R_WD_ENABLE], R[R_WD_STATE], R[R_WD_ACTIONS], wdCycles);
+    else if (line.length()) LOG.println("perintah: t r status press hold cycle 'wd on' 'wd off'");
+    line = "";
+  } else if (ch >= 32 && line.length() < 32) line += (char)ch;
 
   static uint32_t wifiDownSince = 0;
   if (WiFi.status() == WL_CONNECTED) wifiDownSince = 0;
@@ -295,10 +429,10 @@ void loop() {
   static uint32_t lastLog = 0;
   if (millis() - lastLog > 10000) {
     lastLog = millis();
-    LOG.printf("[NET] wifi=%s ip=%s rssi=%d | MV145 ok=%lu err=%lu last=%u age=%us next=%lds\n",
+    LOG.printf("[NET] wifi=%s ip=%s rssi=%d | MV145 ok=%lu err=%lu last=%u age=%us next=%lds | PC2 alive=%u wd=%u st=%u\n",
                WiFi.status() == WL_CONNECTED ? "ok" : "putus", WiFi.localIP().toString().c_str(), WiFi.RSSI(),
                (unsigned long)okCount, (unsigned long)errCount, R[R_LAST_ERR], R[R_AGE_S],
-               (long)((int32_t)(nextReadMs - millis()) / 1000));
+               (long)((int32_t)(nextReadMs - millis()) / 1000), R[R_PC_ALIVE], R[R_WD_ENABLE], R[R_WD_STATE]);
   }
   delay(2);
 }
