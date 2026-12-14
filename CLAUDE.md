@@ -90,6 +90,10 @@ Pin dari silkscreen board (belum dikonfirmasi ke dokumentasi vendor, tidak ada d
 - Modbus Poll (Windows) alamat zero-based; jangan centang "PLC Addresses (Base 1)".
 
 ## Status (ubah tiap sesi)
+- **14 Des 2026:** FUXA produksi sudah rev 64324b84 (Flow Waveshare .51). EVENT LOG jadi **30 hari**: `fuxa/widgets/event-log.html`
+  (DAYS 30, MAX_ROWS 3000, buang event > 30 hari) SUDAH dipasang di `C:\ProgramData\fuxa\_widgets\` (backup lama
+  `event-log-24jam-backup.html`). Uji: 335 event sejak 24/11, respons /api/daq 8,3 MB, muat ~3-12 s. Historian retensi
+  'none' (arsip sejak 1 Nov, ~29 MB) -- jangan diubah. Label '(30 hari)' = rev **a398819f** (Desktop), belum dimuat.
 - **12 Des 2026 sore — KhursLabs DILEPAS.** Flow: MV145 → Waveshare ESP32-S3-Relay-1CH → **WiFi** Modbus TCP
   **192.168.1.51:502** → FUXA. Firmware `firmware-flow-ws/` FW 3 (peta register sama dengan `firmware-flow/` + reg 31
   RSSI), baca 900 s, log TCP :23, OTA (password + WiFi di `include/secrets.h`, gitignored). TERBUKTI: 208,03 l/s,

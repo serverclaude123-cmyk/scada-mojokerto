@@ -11,6 +11,9 @@
     - Pompa n setpoint a -> b Hz  (vsdN_setpoint)
     - Mode panel REMOTE / LOCAL   (mode_remote)
     - E-STOP aktif / dilepas      (mode_estop_ok)
+  Jendela: 30 hari (14 Des 2026; dulu 24 jam). Historian FUXA retensi "none" = arsip tidak dihapus.
+  Muat pertama sekali jalan kronologis (~12 s untuk 30 hari, jangan dipecah: penyaring butuh urutan waktu),
+  lalu tiap 10 s hanya jendela 90 s terakhir.
   Penyaring:
     - perubahan harus bertahan >= DEBOUNCE_MS (kedip singkat diabaikan);
     - perubahan RUN/FAULT/REM sebuah pompa dibatalkan kalau komunikasi pompa itu putus
@@ -35,9 +38,9 @@
 </style>
 </head>
 <body>
-<div id="wrap"><table><thead><tr><th>Waktu</th><th>Event</th></tr></thead><tbody id="tb"></tbody></table><div id="msg">memuat&hellip;</div></div>
+<div id="wrap"><table><thead><tr><th>Waktu</th><th>Event</th></tr></thead><tbody id="tb"></tbody></table><div id="msg">memuat event 30 hari&hellip; (&plusmn;15 detik)</div></div>
 <script>
-  var HOURS = 24, POLL_MS = 10000, DEBOUNCE_MS = 8000, MAX_ROWS = 300;
+  var DAYS = 30, WINDOW_MS = DAYS * 86400000, POLL_MS = 10000, DEBOUNCE_MS = 8000, MAX_ROWS = 3000;
   var PUMPS = [1, 2, 3, 4, 5];
   var SIDS = ['mode_remote', 'mode_estop_ok'];
   PUMPS.forEach(function (n) { ['running', 'fault', 'remote', 'setpoint', 'comm_ok'].forEach(function (k) { SIDS.push('vsd' + n + '_' + k); }); });
@@ -108,17 +111,19 @@
   }
 
   function render() {
+    var limit = Date.now() - WINDOW_MS;
+    events = events.filter(function (e) { return e.dt >= limit; });   // iframe terbuka berhari-hari
     events.sort(function (a, b) { return b.dt - a.dt; });
     if (events.length > MAX_ROWS) events.length = MAX_ROWS;
     var h = '';
     events.forEach(function (e) { h += '<tr><td class="t">' + fmt(e.dt) + '</td><td class="e ' + e.cls + '" title="' + e.text + '">' + e.text + '</td></tr>'; });
     document.getElementById('tb').innerHTML = h;
-    document.getElementById('msg').textContent = events.length ? '' : 'Belum ada event dalam ' + HOURS + ' jam terakhir.';
+    document.getElementById('msg').textContent = events.length ? '' : 'Belum ada event dalam ' + DAYS + ' hari terakhir.';
   }
 
   function poll() {
     var now = Date.now();
-    var from = lastTo == null ? now - HOURS * 3600000 : lastTo - 90000;
+    var from = lastTo == null ? now - WINDOW_MS : lastTo - 90000;
     var q = encodeURIComponent(JSON.stringify({ sids: SIDS, from: from, to: now }));
     fetch('/api/daq?query=' + q, { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
