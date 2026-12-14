@@ -90,6 +90,12 @@ Pin dari silkscreen board (belum dikonfirmasi ke dokumentasi vendor, tidak ada d
 - Modbus Poll (Windows) alamat zero-based; jangan centang "PLC Addresses (Base 1)".
 
 ## Status (ubah tiap sesi)
+- **14 Des 2026 — viewer PC#1 berputar / 'FUXA Loading...':** PC#1 di jaringan internet lain; jalur PC#2 -> PC#1
+  membuang paket > ~1330 byte (Tailscale direct IPv6; `tailscale ping --size 1200` OK, `1300` timeout). Gejala: /api/version
+  bisa, halaman besar macet, di PC#2 koneksi FinWait1. **Jangan** TS_DEBUG_MTU=1200 (Tailscale gagal start 'no backend';
+  dibatalkan `deploy/pc2-tailscale-mtu-batal.cmd`). Solusi terpasang: `deploy/pc2-tailscale-mtu-ipv4.cmd` = MTU IPv4
+  adapter Tailscale 1200 + tugas SYSTEM 'SCADA Tailscale MTU' (startup+2 mnt) & '... 30m'. Event log 30 hari pertama kali
+  ~8 MB (lewat jalur rusak ~33 KB/s), sesudahnya cache localStorage.
 - **14 Des 2026:** FUXA produksi sudah rev 64324b84 (Flow Waveshare .51). EVENT LOG jadi **30 hari**: `fuxa/widgets/event-log.html`
   (DAYS 30, MAX_ROWS 3000, buang event > 30 hari) SUDAH dipasang di `C:\ProgramData\fuxa\_widgets\` (backup lama
   `event-log-24jam-backup.html`). Uji: 335 event sejak 24/11, respons /api/daq 8,3 MB, muat ~3-12 s. Historian retensi
