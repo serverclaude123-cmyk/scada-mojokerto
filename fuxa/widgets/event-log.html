@@ -14,6 +14,9 @@
   Jendela: 30 hari (14 Des 2026; dulu 24 jam). Historian FUXA retensi "none" = arsip tidak dihapus.
   Muat pertama sekali jalan kronologis (~12 s untuk 30 hari, jangan dipecah: penyaring butuh urutan waktu),
   lalu tiap 10 s hanya jendela 90 s terakhir.
+  Cache browser (localStorage, kunci CACHE_KEY): event + status penyaring disimpan tiap poll, jadi browser yang
+  dibuka ulang (viewer PC#1 lewat Tailscale ~100 ms) hanya mengambil data sejak terakhir, bukan 8 MB lagi.
+  Cache dipakai kalau umurnya < 30 hari; selain itu muat penuh.
   Penyaring:
     - perubahan harus bertahan >= DEBOUNCE_MS (kedip singkat diabaikan);
     - perubahan RUN/FAULT/REM sebuah pompa dibatalkan kalau komunikasi pompa itu putus
@@ -50,6 +53,19 @@
   var events = [];      // { dt, text, cls }
   var lastTo = null;
   var lastDt = {};      // per tag: dt terakhir yang sudah diproses
+  var CACHE_KEY = 'scada-mojokerto-eventlog-v1';
+
+  function saveCache() {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ st: st, comm: comm, events: events, lastTo: lastTo, lastDt: lastDt })); } catch (e) { /* penuh / diblokir: abaikan */ }
+  }
+  function loadCache() {
+    try {
+      var c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (!c || !c.lastTo || Date.now() - c.lastTo > WINDOW_MS) return false;
+      st = c.st || {}; comm = c.comm || {}; events = c.events || []; lastTo = c.lastTo; lastDt = c.lastDt || {};
+      return true;
+    } catch (e) { return false; }
+  }
 
   function pad(x) { return (x < 10 ? '0' : '') + x; }
   function fmt(dt) { var d = new Date(dt); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
@@ -127,10 +143,11 @@
     var q = encodeURIComponent(JSON.stringify({ sids: SIDS, from: from, to: now }));
     fetch('/api/daq?query=' + q, { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (series) { process(series, now); lastTo = now; render(); })
+      .then(function (series) { process(series, now); lastTo = now; render(); saveCache(); })
       .catch(function (e) { if (!events.length) document.getElementById('msg').textContent = 'Data historian tidak terbaca (' + e.message + ')'; })
       .then(function () { setTimeout(poll, POLL_MS); });
   }
+  if (loadCache()) { render(); document.getElementById('msg').textContent = events.length ? '' : 'memperbarui...'; }
   poll();
 </script>
 </body>
