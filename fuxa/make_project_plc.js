@@ -255,7 +255,7 @@ function pump(idp, x, y, runTag, faultTag, dim) {
   text(x0 + 148, y0 + 32, 'SPAM MOJOLAGRES', 22, C.ink, 'start', 'bold');
   text(x0 + 149, y0 + 54, 'PT AIR BERSIH JATIM', 14, C.txt, 'start', 'bold');
   svg.push(`<line x1="${x0}" y1="${y0 + 72}" x2="${x0 + w}" y2="${y0 + 72}" stroke="#b9c7d3" stroke-width="1" id="logo_hl"/>`);
-  text(x0 + 12, y0 + 89, '<tspan font-weight="bold">EVENT LOG</tspan> (30 hari)', 13, C.ink);
+  text(x0 + 12, y0 + 89, 'EVENT LOG', 13, C.ink);   // 14 Des 2026: diubah user di editor FUXA (tanpa keterangan jam/hari)
   const id = 'OXC_eventlog', tx = x0 + 8, ty = y0 + 95, tw = w - 16, th = h - 101;
   items[id] = { id, type: 'svg-ext-own_ctrl-iframe', name: 'Event log', label: 'HtmlIframe',
     property: { address: '/_widgets/event-log.html', variableId: '', events: [] } };
